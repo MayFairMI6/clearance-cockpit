@@ -1,0 +1,8 @@
+# Changelog
+
+One entry per pull request, so each line leads to its code, reasoning and tests. The first version was built in one working session on 28 December 2026 and then split by feature for review, so the pull requests follow dependency order, not the order in which things were written.
+
+## [Unreleased]
+
+### Added
+

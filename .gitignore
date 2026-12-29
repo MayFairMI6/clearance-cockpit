@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+.venv/
+# study results stay off GitHub
+clearance_cockpit*.csv
+*-results.csv
+# Unity
+/unity/[Ll]ibrary/
+/unity/[Tt]emp/
+/unity/[Ll]ogs/
+/unity/[Uu]ser[Ss]ettings/
+tests/parity/cp.txt
