@@ -57,7 +57,7 @@ A small network (7-12-2, 122 numbers) trained with an evolution strategy to move
 
 ## Tests
 
-`npm test` checks the flight model, study logic, controller and neural autopilot (Node 22, nothing to install). `tests/parity/run.sh` checks that the Unity code flies and decides like the browser code (needs `mono`).
+`npm test` checks the flight model, study logic, controller and neural autopilot (Node 22, nothing to install). `tests/parity/run.sh` checks that the Unity code flies and decides like the browser code (needs `mono`). `python tests/bridge_test.py` checks that live traffic follows the cockpit's clock.
 
 ## Limits
 

@@ -13,6 +13,7 @@ CX, CY = 0.0, 55000.0                      # centre of both images, metres
 EOX = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"
 NIGHT = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png"
 S = requests.Session()
+os.makedirs("/tmp/tiles", exist_ok=True)       # downloaded tiles are kept here, so a second run is quick
 def tile(url, z, x, y, tag):
     f = f"/tmp/tiles/{tag}_{z}_{x}_{y}"
     if not os.path.exists(f):

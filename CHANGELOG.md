@@ -4,7 +4,14 @@ One entry per pull request, so each line leads to its code, reasoning and tests.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+Found by the automated code review of #4, #5 and #6 ([#8](https://github.com/MayFairMI6/clearance-cockpit/pull/8))
+
+- Unity: a run that lost BlueBird part way could still be saved as if it were complete. It now stops and saves nothing.
+- Unity: on a slow or paused computer, other traffic ran ahead of your aircraft. The cockpit's clock now drives the airspace. The bridge needs the new `t` field in `/ownship`, so update both together.
+- Browser: after "unable", the flight trace kept showing the refused clearance. It now goes back to the previous one. **Traces from runs that used "unable" before this fix are wrong in the `cleared_` columns.**
+- Scenery builder: it failed on a computer that had never run it, because its download folder did not exist.
 
 ## [0.1.0] - 2026-12-28
 
@@ -36,4 +43,5 @@ These came up in testing. They are listed because they show where the logic is d
 - The neural autopilot is untested outside about FL200 to FL385.
 - Assistant delays and the mishearing rate are design choices that no pilot study has checked.
 - The browser page itself has no automated test.
+- Unity's flight trace has no `cleared_` columns, unlike the browser's.
 - No wind, weather, take-off or landing.

@@ -6,10 +6,11 @@
   GET  /map        fixes and sector outline
   POST /reset      a fresh airspace for the next run; it holds still until the cockpit posts its position
   GET  /state      ownship start, traffic (metres east/north of the reference point), new radio calls
-  POST /ownship    {"x":m,"y":m,"fl":290,"hdg":3}   puts the cockpit's position into BlueBird
+  POST /ownship    {"x":m,"y":m,"fl":290,"hdg":3,"t":12.5}   the cockpit's position and its clock, in seconds
   POST /clearance  {"cs":"EZY1069","kind":"level|heading|speed","value":310,"heard":310}
 
-BlueBird moves every other aircraft. The cockpit owns the ownship's position, and each clearance to it
+The cockpit's clock drives the airspace: BlueBird never runs ahead of the last time posted, so a slow or paused
+cockpit holds the traffic too. BlueBird moves every other aircraft. The cockpit owns the ownship's position, and each clearance to it
 goes out as a radio call only, so the pilot has to act on it. bluebird-dt is AGPL-3.0-or-later.
 """
 import argparse, json, logging, math, threading, time
@@ -47,7 +48,7 @@ class Airspace:
         return dict(cs=a.callsign, x=round((a.lon - LON0) * KX, 1), y=round((a.lat - LAT0) * KY, 1), fl=round(a.fl, 2), hdg=round((a.heading or 0) % 360, 2))
     def step(self, dt):
         with self.lock:
-            if self.pos is None: return False
+            if self.pos is None or self.t + dt > self.pos["t"]: return False
             self.sim.evolve(dt); self.t += dt; self.place(); return True
     def place(self):
         a = self.env.aircraft.get(self.own)
@@ -59,7 +60,7 @@ class Airspace:
             return dict(t=round(self.t, 2), own=self.own, start=self.start, calls=list(self.calls),
                         traffic=[self.row(a) for c, a in self.env.aircraft.items() if c != self.own])
     def ownship(self, d):
-        p = {k: float(d[k]) for k in ("x", "y", "fl", "hdg")}
+        p = {k: float(d[k]) for k in ("x", "y", "fl", "hdg", "t")}
         if not all(map(math.isfinite, p.values())): raise ValueError("position must be finite numbers")
         with self.lock: self.pos = p; self.place()
         return dict(ok=True)
@@ -92,9 +93,7 @@ def main():
     threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", a.port), Handler).serve_forever, daemon=True).start()
     print(f"BlueBird airspace on http://127.0.0.1:{a.port}/state, {len(air.env.aircraft)} aircraft. It starts when the cockpit connects. Ctrl+C stops it.", flush=True)
     try:
-        due = time.monotonic()
         while True:
-            if air.step(STEP): due += STEP; time.sleep(max(0, due - time.monotonic()))
-            else: time.sleep(.05); due = time.monotonic()      # holding still until the cockpit connects
+            if not air.step(STEP): time.sleep(.02)      # holding still until the cockpit's clock moves on
     except KeyboardInterrupt: pass
 if __name__ == "__main__": main()
