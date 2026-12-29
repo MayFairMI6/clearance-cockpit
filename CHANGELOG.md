@@ -4,6 +4,15 @@ One entry per pull request, so each line leads to its code, reasoning and tests.
 
 ## [Unreleased]
 
+### Added
+
+- The `unity` folder is now a complete Unity project with a ready scene, so nothing needs copying or setting up ([#9](https://github.com/MayFairMI6/clearance-cockpit/pull/9))
+
+### Fixed in the first Unity run
+
+- The start menu was cut off in small windows, and the buttons covered the bottom of the displays ([#9](https://github.com/MayFairMI6/clearance-cockpit/pull/9))
+- Small text on the displays lost strokes and was hard to read ([#9](https://github.com/MayFairMI6/clearance-cockpit/pull/9))
+
 ### Fixed
 
 Found by the automated code review of #4, #5 and #6 ([#8](https://github.com/MayFairMI6/clearance-cockpit/pull/8))
@@ -38,7 +47,8 @@ These came up in testing. They are listed because they show where the logic is d
 
 ### Known gaps
 
-- The Unity version has not been opened in the Unity editor.
+- The Unity version has been run in the editor on one Mac only. It has not been built as a separate app, and the AI pilot mode has not been watched in Unity.
+- In Unity, the sunset sky looks greenish and the night lights are dimmer than in the browser.
 - The two autopilots fly to different limits, so their times are not a fair comparison.
 - The neural autopilot is untested outside about FL200 to FL385.
 - Assistant delays and the mishearing rate are design choices that no pilot study has checked.
