@@ -1,0 +1,3 @@
+using System;using System.IO;using System.Linq;using System.Globalization;using ClearanceCockpit;
+class M{static void Main(){CultureInfo.CurrentCulture=CultureInfo.InvariantCulture;NeuralPilot.Weights=File.ReadAllText("autopilot/weights.json").Trim('[',']','\n').Split(',').Select(double.Parse).ToArray();
+foreach(bool ai in new[]{false,true}){var o=new FlightModel(0,0,290,3,285){Neural=ai};for(int i=0;i<24000;i++){if(i==60)o.SelLevel=330;if(i==6000)o.SelHeading=280;if(i==9000)o.SelSpeed=260;if(i==15000)o.SelLevel=310;if(i==20000){o.Autopilot=false;o.StickX=1;}if(i==20150)o.StickX=0;o.Step(1/60.0);}Console.WriteLine("{0:F4} {1:F4} {2:F4} {3:F4} {4:F4}",o.X,o.Y,o.H,o.Heading,o.V);}}}
