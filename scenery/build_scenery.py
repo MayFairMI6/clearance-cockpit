@@ -1,0 +1,56 @@
+"""Build the real ground for the prototype: satellite imagery, night lights and cities, in the simulator's own metres.
+  pip install pillow numpy requests ;  npm i all-the-cities (for cities.js)
+Imagery: Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0
+Night lights: NASA Black Marble 2016 (NASA Earth Observatory / GIBS), public domain
+"""
+import math, os, sys, time, io
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np, requests
+from PIL import Image
+LAT0, LON0, NM = 51.0, -0.35, 1852.0
+KX, KY = 60 * NM * math.cos(math.radians(LAT0)), 60 * NM
+CX, CY = 0.0, 55000.0                      # centre of both images, metres
+EOX = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"
+NIGHT = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png"
+S = requests.Session()
+def tile(url, z, x, y, tag):
+    f = f"/tmp/tiles/{tag}_{z}_{x}_{y}"
+    if not os.path.exists(f):
+        for n in range(5):
+            r = S.get(url.format(z=z, x=x, y=y), timeout=30)
+            if r.ok: open(f, "wb").write(r.content); break
+            time.sleep(2 ** n)
+        else: raise SystemExit(f"tile {z}/{x}/{y}: {r.status_code}")
+    return np.asarray(Image.open(f).convert("RGB"))
+def build(url, z, half, px, tag):
+    g = (np.arange(px) + .5) / px * 2 * half - half
+    lon = (CX + g) / KX + LON0; lat = (CY - g) / KY + LAT0
+    n = 256 * 2 ** z
+    X = (lon + 180) / 360 * n - .5; Y = (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * n - .5
+    x0, x1, y0, y1 = int(X[0] // 256), int((X[-1] + 1) // 256), int(Y[0] // 256), int((Y[-1] + 1) // 256)
+    jobs = [(x, y) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]; print(tag, len(jobs), "tiles", flush=True)
+    big = np.zeros(((y1 - y0 + 1) * 256, (x1 - x0 + 1) * 256, 3), np.uint8)
+    with ThreadPoolExecutor(6) as ex:
+        for (x, y), a in zip(jobs, ex.map(lambda q: tile(url, z, q[0], q[1], tag), jobs)): big[(y - y0) * 256:(y - y0 + 1) * 256, (x - x0) * 256:(x - x0 + 1) * 256] = a
+    sx, sy = X - x0 * 256, Y - y0 * 256
+    step = max(1, round((sx[-1] - sx[0]) / px))          # box filter when the source is finer
+    out = np.zeros((px, px, 3), np.float32)
+    for dy in range(step):
+        for dx in range(step):
+            fx, fy = sx + (dx - (step - 1) / 2), sy + (dy - (step - 1) / 2)
+            ix, iy = np.clip(np.floor(fx).astype(int), 0, big.shape[1] - 2), np.clip(np.floor(fy).astype(int), 0, big.shape[0] - 2)
+            ax, ay = (fx - ix)[None, :, None].astype(np.float32), (fy - iy)[:, None, None].astype(np.float32)
+            r0, r1 = big[iy], big[iy + 1]
+            out += (r0[:, ix] * (1 - ax) + r0[:, ix + 1] * ax) * (1 - ay) + (r1[:, ix] * (1 - ax) + r1[:, ix + 1] * ax) * ay
+    return np.clip(out / step ** 2, 0, 255).astype(np.uint8)
+def grade(a):
+    f = a.astype(np.float32) / 255; r, g, b = f[..., 0], f[..., 1], f[..., 2]
+    sea = np.clip((b - r - .055) / .05, 0, 1) * np.clip((b - g + .045) / .04, 0, 1)      # open water, blended to one tone
+    land = np.clip(f * 1.42 + .012, 0, 1); grey = land.mean(-1, keepdims=True); land = grey + (land - grey) * .92
+    deep = np.array([.055, .155, .235], np.float32) + (f - f.mean(-1, keepdims=True)) * .35 + (g - .13)[..., None] * np.array([.35, .8, .75], np.float32)
+    s = sea[..., None]; return (np.clip(land * (1 - s) + deep * s, 0, 1) * 255).astype(np.uint8)
+if __name__ == "__main__":
+    o = sys.argv[1]
+    Image.fromarray(grade(build(EOX, 12, 92000, 4096, "s2"))).save(f"{o}/ground-near.jpg", quality=80, optimize=True, progressive=True)
+    Image.fromarray(grade(build(EOX, 9, 350000, 3072, "s2"))).save(f"{o}/ground-far.jpg", quality=80, optimize=True, progressive=True)
+    Image.fromarray(build(NIGHT, 8, 350000, 2048, "bm")).save(f"{o}/ground-night.jpg", quality=85, optimize=True, progressive=True)
