@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clearance cockpit study</title>
+<meta name="claude:search" content="A flight simulator research prototype. You fly an airliner from a rendered 3D cockpit, set the heading, level and speed that air traffic control clears, and an onboard assistant speaks up early, late or not at all. The view shows real satellite imagery of southern England with London, Brighton and other cities named, by day, sunset or night. The controller is either scripted or reacts to the flying and nearby traffic. A small neural network can fly the aircraft while you supervise. Traffic is recorded from the BluebirdATC airspace simulator. Records response times and errors for each run.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--panel:#39434c;--deep:#20272d;--line:#5b6872;--ink:#f3f1ea;--dim:#c3cbd0;--sel:#6fe0f2;--asst:#ff9cf0;--go:#f3f1ea}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--deep);color:var(--ink);font:16px/1.5 B612,Verdana,sans-serif;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:pointer;touch-action:manipulation}
+button:hover{background:#46525c}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+button.main{background:var(--go);color:#1a2025;border-color:var(--go);font-weight:700}button.main:hover{background:#fff}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#view{position:relative;overflow:hidden;background:#8fb6d1}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#radio{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));background:#fbfaf5;color:#171c20;border-radius:6px;padding:10px 16px;box-shadow:0 6px 20px #0006}
+#radio small{display:block;font-size:13px;color:#4c5861}#radio b{font:700 clamp(18px,2.6vw,23px)/1.3 "B612 Mono",monospace}
+#asst{position:absolute;left:50%;top:108px;transform:translateX(-50%);width:min(520px,calc(100% - 24px));background:#3c1238;border:2px solid var(--asst);border-radius:6px;padding:10px 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#asst p{margin:0;flex:1 1 220px}#asst b{color:var(--asst)}
+#msg{position:absolute;left:12px;top:12px;font-size:14px;background:#20272dcc;border-radius:4px;padding:3px 9px;margin:0}
+#credit{position:absolute;inset:auto 0 0;margin:0;padding:1px 10px;font-size:11px;line-height:1.35;background:#10161be0;color:#dfe5e8;text-align:right}#credit a{color:inherit}
+#places{position:absolute;inset:0;overflow:hidden;pointer-events:none}#places span{position:absolute;left:0;top:0;font-size:13px;line-height:1;white-space:nowrap;color:#fff;text-shadow:0 0 3px #000,0 1px 2px #000;margin:-26px 0 0;padding:0 0 9px 5px;border-left:1.5px solid #ffffffc0}#places .big{font-size:16px;font-weight:700}#places .air{color:#ffe28a;border-color:#ffe28ac0}
+#sheet{position:absolute;inset:0;overflow:auto;display:grid;place-items:center;padding:16px;background:#10161b80}
+#card{width:min(760px,100%);background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:clamp(18px,3vw,30px)}
+#card h1{font-size:clamp(25px,4vw,34px);line-height:1.12;margin:0 0 10px;text-wrap:balance}#card h2{font-size:18px;margin:22px 0 8px}
+#card p{margin:0 0 12px;max-width:66ch}.dim{color:var(--dim);font-size:14px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.row label{display:grid;gap:4px;font-size:14px}
+.row input,.row select{min-height:44px;background:#141a1f;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:16px}#participant{width:110px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 22px;margin:0 0 16px;padding:0;list-style:none;font-size:15px}.steps b{display:block;color:var(--sel)}
+details{margin:14px 0 0;font-size:15px}summary{cursor:pointer;min-height:32px}details .row{margin-top:8px}.row input.num{width:110px}
+.nums{display:flex;flex-wrap:wrap;gap:10px 30px;margin:6px 0 14px}.nums div{font-size:14px;color:var(--dim)}.nums b{display:block;font:700 30px/1.15 B612,sans-serif;color:var(--ink)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid #46525c;vertical-align:top}th{font-weight:400;color:var(--dim)}td[data-l=Time]{white-space:nowrap}td.no{color:#ffb4a2}td.as{color:var(--asst)}
+.bar{display:grid;grid-template-columns:120px minmax(0,1fr) 120px;gap:10px;align-items:center;font-size:14px;margin:5px 0}.bar i{display:block;height:16px;background:var(--asst);border-radius:2px}
+@media(max-width:860px){#msg{top:auto;bottom:22px}}@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid #46525c}.stack td{border:0;padding:2px 0 2px 8em;position:relative}.stack td::before{content:attr(data-l);position:absolute;left:0;color:var(--dim)}.bar{grid-template-columns:78px minmax(0,1fr) 92px}#asst{top:120px}}
+</style>
+<main id="view">
+<canvas id="gl" aria-label="View from the cockpit. Drag to look around, double-click to centre."></canvas>
+<div id="places" aria-hidden="true"></div>
+<div id="radio" role="status" hidden><small>Controller, Springfield sector</small><b id="rtext"></b></div>
+<div id="asst" role="alert" hidden><p><b>Assistant</b> <span id="atext"></span></p><button id="wrong">Assistant is wrong</button></div>
+<p id="msg">Loading the cockpit</p>
+<p id="credit"><a href="https://s2maps.eu">Sentinel-2 cloudless - https://s2maps.eu</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017)</p>
+<div id="sheet"><section id="card"></section></div>
+</main>
+<style>
+#deck{background:linear-gradient(#424d56,#323b43);border-top:2px solid #15191d;padding:10px max(12px,2vw) 12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.7fr);gap:10px 14px;align-items:center}
+.knob{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;background:#1b2126;border-radius:8px;padding:5px;text-align:center}
+.knob span{display:block;font-size:13px;color:var(--dim);line-height:1.2}.knob output{display:block;font:700 26px/1.1 "B612 Mono",monospace;color:var(--sel)}
+.knob button{padding:0;height:48px;font-size:24px;line-height:1}
+#acts{display:flex;flex-wrap:wrap;gap:8px}#acts button{flex:1 1 auto;font-size:14px;padding:6px 10px}#acts [aria-pressed=true]{border-color:var(--sel);color:var(--sel)}
+@media(max-width:1180px){#deck{grid-template-columns:repeat(3,minmax(0,1fr))}#acts{grid-column:1/-1}}
+@media(max-width:520px){.knob{grid-template-columns:1fr 1fr}.knob div{grid-column:1/-1;grid-row:1}#deck{gap:8px}#acts button{font-size:13px;padding:4px 6px}}
+</style>
+<section id="deck" aria-label="Autopilot controls">
+<div class="knob" data-k="heading"><button aria-label="Heading left" data-d="-1">−</button><div><span>Heading</span><output>003</output></div><button aria-label="Heading right" data-d="1">+</button></div>
+<div class="knob" data-k="level"><button aria-label="Level down" data-d="-1">−</button><div><span>Flight level</span><output>290</output></div><button aria-label="Level up" data-d="1">+</button></div>
+<div class="knob" data-k="speed"><button aria-label="Speed down" data-d="-1">−</button><div><span>Speed, kt</span><output>285</output></div><button aria-label="Speed up" data-d="1">+</button></div>
+<div id="acts"><button id="again">Say again</button><button id="unable" hidden>Unable</button><button id="up" hidden>Request higher</button><button id="down" hidden>Request lower</button><button id="ap" aria-pressed="true">Autopilot on</button><button id="neural" aria-pressed="false">AI autopilot</button><button id="range">Map 80 nm</button><button id="names" aria-pressed="true">Place names</button><button id="look">Day</button><button id="outside">Outside view</button><button id="voice" aria-pressed="true">Voice on</button><button id="end">End run</button></div>
+</section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="flight-core.js"></script><script src="neural-pilot.js"></script><script src="controller.js"></script><script src="traffic.js"></script><script src="cities.js"></script><script src="cockpit.js"></script><script src="study.js"></script>
+</body></html>
