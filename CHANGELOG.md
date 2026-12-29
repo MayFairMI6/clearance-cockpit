@@ -7,3 +7,4 @@ One entry per pull request, so each line leads to its code, reasoning and tests.
 ### Added
 
 - Flight model, conventional autopilot, assistant trial with early and late timing, and recorded BlueBird traffic ([#1](https://github.com/MayFairMI6/clearance-cockpit/pull/1))
+- Reactive air traffic controller that checks compliance, avoids traffic and answers requests ([#2](https://github.com/MayFairMI6/clearance-cockpit/pull/2))
