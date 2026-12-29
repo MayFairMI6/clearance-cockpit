@@ -67,9 +67,6 @@ A small network (7-12-2, 122 numbers) trained with an evolution strategy to move
 - Assistant timing is balanced over 18 participants (6 orders × 3 clearance sets).
 - Nobody has taken part in a study yet. One with other people needs ethics (IRB) review first.
 
-## How it was built
-
-Directed by the repository owner and written with Claude, Anthropic's AI assistant.
 
 ## Licences and credits
 
