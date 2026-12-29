@@ -19,11 +19,11 @@ namespace ClearanceCockpit
         [Serializable] public class Craft { public string cs; public float x, y, fl, hdg; }
         [Serializable] public class Radio { public int id; public float t, value, heard; public string cs, kind, text, reason; }
         [Serializable] public class State { public float t; public string own; public Craft start; public Craft[] traffic; public Radio[] calls; }
-        [Serializable] public class Pos { public double x, y, fl, hdg; }
+        [Serializable] public class Pos { public double x, y, fl, hdg, t; }
         [Serializable] public class Send { public string cs, kind, reason, say; public int value, heard; }
         [Serializable] public class Fix { public string n; public float x, y; } [Serializable] public class Ring { public double[] p; } [Serializable] public class Chart { public Fix[] fixes; public Ring[] sector; }
         [Serializable] class Net { public double[] w = null; }
-        sealed class Seen { public Craft a, b; public float at, t; public GameObject go; public Contact c = new Contact(); }
+        sealed class Seen { public Craft a, b; public double at; public float t; public GameObject go; public Contact c = new Contact(); }
         sealed class Plan { public float T; public string Cs, Kind; public int Value, Heard; }
         static Plan P(float t, string cs, string k, int v, int h = -1) { return new Plan { T = t, Cs = cs, Kind = k, Value = v, Heard = h < 0 ? v : h }; }
         static readonly Plan[][] Sets = {
@@ -34,7 +34,7 @@ namespace ClearanceCockpit
 
         enum Phase { Menu, Preparing, Flying, Results } Phase phase = Phase.Menu; CockpitScene scene; FlightModel own; AssistantTrial trial; ReactiveController atc; List<Plan> plan;
         readonly Dictionary<string, Seen> traffic = new Dictionary<string, Seen>(); readonly Dictionary<string, double[]> fixes = new Dictionary<string, double[]>(); readonly List<double[]> sector = new List<double[]>(); List<Contact> contacts = new List<Contact>();
-        readonly HashSet<KeyCode> held = new HashSet<KeyCode>(); readonly StringBuilder trace = new StringBuilder(); double acc, clock, second, before, range = 80; int heardId, orders; double radioUntil, aiAt; Call aiCall; string radio = "", status = "Connecting to BlueBird"; bool begin, names = true, linked; Vector2 scroll; string number = "1";
+        readonly HashSet<KeyCode> held = new HashSet<KeyCode>(); readonly StringBuilder trace = new StringBuilder(); const double MaxLag = 8; double acc, clock, airTime, second, before, range = 80; int heardId, orders; double radioUntil, aiAt; Call aiCall; string radio = "", status = "Connecting to BlueBird"; bool begin, names = true, linked; Vector2 scroll; string number = "1";
 
         void Start()
         {
@@ -52,7 +52,7 @@ namespace ClearanceCockpit
                 if (begin) { begin = false; phase = Phase.Preparing; status = "Preparing a fresh airspace"; bool ok = false; yield return Post("/reset", "{}", 60, () => ok = true); if (ok) yield return Get("/state", s => Begin(JsonUtility.FromJson<State>(s))); if (phase != Phase.Flying) { phase = Phase.Menu; continue; } }
                 if (phase == Phase.Flying)
                 {
-                    yield return Post("/ownship", JsonUtility.ToJson(new Pos { x = own.X, y = own.Y, fl = own.FlightLevel, hdg = own.Heading }), 3, null);
+                    yield return Post("/ownship", JsonUtility.ToJson(new Pos { x = own.X, y = own.Y, fl = own.FlightLevel, hdg = own.Heading, t = clock }), 3, null);
                     yield return Get("/state", s => Receive(JsonUtility.FromJson<State>(s)));
                 }
                 yield return new WaitForSecondsRealtime(.35f);
@@ -77,21 +77,21 @@ namespace ClearanceCockpit
             foreach (var q in traffic.Values) Destroy(q.go); traffic.Clear(); own = Fresh(s.start.x, s.start.y, s.start.fl, s.start.hdg); own.Neural = aiPilot;
             int set = AssistantTrial.SetFor(participant, run); trial = new AssistantTrial(own, Own, aiPilot ? Timing.Off : AssistantTrial.TimingFor(participant, run), earlySeconds, lateSeconds);
             plan = Sets[set].Where(p => !reactive || p.Cs != Own).ToList(); atc = reactive ? new ReactiveController(Own, Routes[set].Select(n => fixes[n]), set == 0 ? 380 : 360, s.start.hdg, s.start.fl, 285) : null;
-            clock = second = acc = 0; before = 285; heardId = orders = 0; aiCall = null; radio = ""; trace.Length = 0; status = ""; phase = Phase.Flying; Receive(s);
+            clock = second = acc = airTime = 0; before = 285; heardId = orders = 0; aiCall = null; radio = ""; trace.Length = 0; status = ""; phase = Phase.Flying; Receive(s);
         }
         void Receive(State s)
         {
-            if (phase != Phase.Flying) return;
+            if (phase != Phase.Flying) return; airTime = s.t;
             foreach (var c in s.calls) if (c.id > heardId) { heardId = c.id; var r = trial.Hear(c.cs, c.kind, c.value, c.heard, c.text, c.reason); Say(c.text); aiCall = aiPilot && r.Mine ? r : null; aiAt = clock + 4; }
             var live = new HashSet<string>();
             foreach (var a in s.traffic)
             {
-                live.Add(a.cs); Seen q; if (!traffic.TryGetValue(a.cs, out q)) traffic[a.cs] = q = new Seen { a = a, b = a, at = Time.time, t = s.t, go = scene.Jet(a.cs) };
-                if (s.t > q.t) { float dt = s.t - q.t; q.c.Vx = (a.x - q.b.x) / dt; q.c.Vy = (a.y - q.b.y) / dt; q.c.Vfl = (a.fl - q.b.fl) / dt; q.a = Mix(q); q.b = a; q.at = Time.time; q.t = s.t; }   // glide over the 2 s BlueBird step
+                live.Add(a.cs); Seen q; if (!traffic.TryGetValue(a.cs, out q)) traffic[a.cs] = q = new Seen { a = a, b = a, at = clock, t = s.t, go = scene.Jet(a.cs) };
+                if (s.t > q.t) { float dt = s.t - q.t; q.c.Vx = (a.x - q.b.x) / dt; q.c.Vy = (a.y - q.b.y) / dt; q.c.Vfl = (a.fl - q.b.fl) / dt; q.a = Mix(q); q.b = a; q.at = clock; q.t = s.t; }   // glide over the 2 s BlueBird step
             }
             foreach (var k in traffic.Keys.Where(k => !live.Contains(k)).ToList()) { Destroy(traffic[k].go); traffic.Remove(k); }
         }
-        static Craft Mix(Seen q) { float f = Mathf.Clamp01((Time.time - q.at) / 2f); return new Craft { cs = q.b.cs, x = Mathf.Lerp(q.a.x, q.b.x, f), y = Mathf.Lerp(q.a.y, q.b.y, f), fl = Mathf.Lerp(q.a.fl, q.b.fl, f), hdg = Mathf.LerpAngle(q.a.hdg, q.b.hdg, f) }; }
+        Craft Mix(Seen q) { float f = Mathf.Clamp01((float)(clock - q.at) / 2f); return new Craft { cs = q.b.cs, x = Mathf.Lerp(q.a.x, q.b.x, f), y = Mathf.Lerp(q.a.y, q.b.y, f), fl = Mathf.Lerp(q.a.fl, q.b.fl, f), hdg = Mathf.LerpAngle(q.a.hdg, q.b.hdg, f) }; }
         void Say(string s) { radio = s; radioUntil = clock + 7; }
         void Transmit(string cs, string kind, double value, double heard, string reason, string say) { StartCoroutine(Post("/clearance", JsonUtility.ToJson(new Send { cs = cs, kind = kind, value = (int)value, heard = (int)heard, reason = reason, say = say }), 3, null)); }
 
@@ -99,6 +99,8 @@ namespace ClearanceCockpit
         {
             contacts = traffic.Values.Select(q => { var m = Mix(q); q.c.Cs = m.cs; q.c.X = m.x; q.c.Y = m.y; q.c.Fl = m.fl; return q.c; }).ToList();
             acc += Math.Min(.1, Time.deltaTime); while (acc >= Tick) { acc -= Tick; own.Step(Tick); if (phase == Phase.Flying) { clock += Tick; trial.Step(Tick); if (aiCall != null && clock >= aiAt) { var r = aiCall; aiCall = null; if (trial.Current == r && r.Inputs == 0 && !r.SaidUnable) { Dial(r.Kind, r.Heard); r.AiSet = r.Heard; } } } }
+            // BlueBird is normally under 3 s behind. Further back means the link is lost, so nothing from this run can be trusted.
+            if (phase == Phase.Flying && clock - airTime > MaxLag) { phase = Phase.Menu; status = "Run stopped and not saved: the live airspace stopped answering."; }
             if (phase == Phase.Flying) { if (clock >= second) { second++; Second(); } foreach (var c in contacts) trial.Separation(c.X, c.Y, c.Fl); if (clock >= Length) Finish(); }
             foreach (var q in traffic.Values) { var p = new Vector3((float)(q.c.X - own.X), (float)(q.c.Fl * 30.48 - own.H), (float)(q.c.Y - own.Y)); q.go.transform.SetPositionAndRotation(p, Quaternion.Euler(0, Mix(q).hdg, 0)); q.go.transform.localScale = Vector3.one * Mathf.Max(1, p.magnitude / 9000f); }
             scene.Draw(own, contacts, fixes, sector, range);

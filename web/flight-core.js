@@ -97,12 +97,13 @@
     }
     hear(c) { this.close(); this.open(c); }
     open(c) {
-      const mine = c.cs === this.ownCall;
+      const mine = c.cs === this.ownCall, was = this.cleared[c.kind];
       if (mine) this.cleared[c.kind] = c.value;
-      this.current = { ...c, mine, t0: this.t, start: { ...this.own.sel }, already: mine && this.same(c.kind, this.own.sel[c.kind], c.value), unable: false, okAt: null, alerted: null, reply: '', sayAgain: 0, inputs: 0 };
+      this.current = { ...c, mine, was, t0: this.t, start: { ...this.own.sel }, already: mine && this.same(c.kind, this.own.sel[c.kind], c.value), unable: false, okAt: null, alerted: null, reply: '', sayAgain: 0, inputs: 0 };
       this.onCall(this.current);
     }
-    unable() { if (this.current && this.current.mine) { this.current.unable = true; this.endAlert('unable'); } }
+    unable() { const r = this.current; if (r && r.mine) { r.unable = true; this.cleared[r.kind] = r.was;    // a refused clearance never applied
+      this.endAlert('unable'); } }
     endAlert(how) { if (!this.alert) return; this.alert.reply = how; this.alert.replyAt = this.t - this.alert.t0; this.alert = null; this.onClear(how); }
     close() {
       const r = this.current; if (!r) return;

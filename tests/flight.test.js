@@ -30,3 +30,8 @@ test('following a misheard alert scores wrong, rejecting it scores right', () =>
 test('a call for another aircraft is right only when nothing is touched', () => {
   assert.ok(scripted('off', () => {}).filter(r => !r.mine).every(r => r.correct));
 });
+test('"unable" puts the previous clearance back in the record', () => {
+  const o = new Core.Aircraft(START), q = new Core.Trial(o, [], 'off', START); q.ownCall = D.own;
+  q.hear({ cs: D.own, kind: 'level', value: 310, heard: 310, t: 0 }); assert.equal(q.cleared.level, 310);
+  q.unable(); assert.equal(q.cleared.level, START.fl); q.unable(); assert.equal(q.cleared.level, START.fl);
+});
