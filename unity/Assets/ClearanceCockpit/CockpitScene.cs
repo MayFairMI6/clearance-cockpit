@@ -10,9 +10,10 @@ namespace ClearanceCockpit
     /// Glyphs from a system monospace font, requested once so the atlas stays put.
     sealed class FontGlyphs : IGlyphs
     {
-        public readonly Font Font; const int Px = 64; public float Size { get { return Px; } }
+        public readonly Font Font; readonly int Px; public float Size { get { return Px; } }
         const string All = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_abcdefghijklmnopqrstuvwxyz°";
-        public FontGlyphs() { Font = Font.CreateDynamicFontFromOSFont(new[] { "Menlo", "Consolas", "DejaVu Sans Mono", "Courier New" }, Px); Font.RequestCharactersInTexture(All, Px); }
+        /// px: close to the size the text is drawn at, because letters shrunk a long way lose strokes.
+        public FontGlyphs(int px) { Px = px; Font = Font.CreateDynamicFontFromOSFont(new[] { "Menlo", "Consolas", "DejaVu Sans Mono", "Courier New" }, Px); Font.RequestCharactersInTexture(All, Px); }
         public bool Get(char c, out Glyph g)
         {
             CharacterInfo i; g = new Glyph(); if (!Font.GetCharacterInfo(c, out i, Px)) { Font.RequestCharactersInTexture(All, Px); if (!Font.GetCharacterInfo(c, out i, Px)) return false; }
@@ -21,15 +22,17 @@ namespace ClearanceCockpit
         }
     }
 
-    /// One display: a canvas shown as a mesh on the panel.
+    /// One display. The canvas is drawn into a picture with smaller copies of itself, so it stays readable when it is small on screen.
     sealed class Screen3D
     {
-        public readonly DisplayCanvas Canvas; readonly Mesh mesh = new Mesh(); readonly MeshRenderer view; readonly float w, h; readonly Font font; readonly List<Material> mats = new List<Material>();
+        public readonly DisplayCanvas Canvas; readonly Mesh mesh = new Mesh(); readonly RenderTexture picture; readonly UnityEngine.Rendering.CommandBuffer draw = new UnityEngine.Rendering.CommandBuffer { name = "Display" }; readonly float w, h; readonly Font font; readonly List<Material> mats = new List<Material>();
         readonly List<Vector3> pos = new List<Vector3>(); readonly List<Vector2> uv = new List<Vector2>(); readonly List<Color32> col = new List<Color32>(); readonly bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
         public Screen3D(Transform to, Vector3 at, float w, float h, int px, FontGlyphs glyphs)
         {
             this.w = w; this.h = h; font = glyphs.Font; Canvas = new DisplayCanvas(px, Mathf.Round(px * h / w), glyphs); mesh.MarkDynamic(); mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            var g = new GameObject("Display"); g.transform.SetParent(to, false); g.transform.localPosition = at; g.AddComponent<MeshFilter>().sharedMesh = mesh; view = g.AddComponent<MeshRenderer>();
+            var g = new GameObject("Display"); g.transform.SetParent(to, false); g.transform.localPosition = at; picture = new RenderTexture(px, Mathf.RoundToInt(px * h / w), 0) { useMipMap = true, autoGenerateMips = false, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+            g.AddComponent<MeshFilter>().sharedMesh = new Mesh { vertices = new[] { new Vector3(-w / 2, -h / 2), new Vector3(-w / 2, h / 2), new Vector3(w / 2, h / 2), new Vector3(w / 2, -h / 2) }, uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right }, triangles = new[] { 0, 1, 2, 0, 2, 3 } };
+            g.AddComponent<MeshRenderer>().sharedMaterial = new Material(Shader.Find("Unlit/Texture")) { mainTexture = picture };
         }
         public void Show()
         {
@@ -39,14 +42,15 @@ namespace ClearanceCockpit
                 while (k + 1 < b.Count && i >= b[k + 1].Start) k++; var q = v[i]; pos.Add(new Vector3((q.X / Canvas.W - .5f) * w, (.5f - q.Y / Canvas.H) * h, -.00002f * k)); uv.Add(new Vector2(q.U, q.V));
                 Color c = new Color32((byte)(q.Rgb >> 16), (byte)(q.Rgb >> 8), (byte)q.Rgb, 255); col.Add(linear ? c.linear : c);
             }
-            mesh.Clear(); mesh.SetVertices(pos); mesh.SetUVs(0, uv); mesh.SetColors(col); mesh.subMeshCount = b.Count; var use = new Material[b.Count];
+            mesh.Clear(); mesh.SetVertices(pos); mesh.SetUVs(0, uv); mesh.SetColors(col); mesh.subMeshCount = b.Count;
+            draw.Clear(); draw.SetRenderTarget(picture); draw.ClearRenderTarget(false, true, Color.black); draw.SetViewProjectionMatrices(Matrix4x4.identity, Matrix4x4.Ortho(-w / 2, w / 2, -h / 2, h / 2, -1, 1));
             for (int s = 0; s < b.Count; s++)
             {
                 int end = s + 1 < b.Count ? b[s + 1].Start : v.Count; var ix = new int[end - b[s].Start]; for (int i = 0; i < ix.Length; i++) ix[i] = b[s].Start + i; mesh.SetTriangles(ix, s);
                 if (s >= mats.Count) mats.Add(null); bool text = b[s].Text; var m = mats[s]; if (m == null || (m.name == "text") != text) { m = text ? new Material(font.material) : new Material(Shader.Find("Sprites/Default")); m.name = text ? "text" : "shape"; m.renderQueue = 3000 + s; mats[s] = m; }
-                if (text) m.mainTexture = font.material.mainTexture; use[s] = m;
+                if (text) m.mainTexture = font.material.mainTexture; draw.DrawMesh(mesh, Matrix4x4.identity, m, s, 0);
             }
-            view.sharedMaterials = use; mesh.RecalculateBounds();
+            draw.GenerateMips(picture); Graphics.ExecuteCommandBuffer(draw);
         }
     }
 
@@ -56,7 +60,7 @@ namespace ClearanceCockpit
     /// Cabin, displays, satellite ground on a curved earth, clouds, stars and traffic. The cabin stays at the origin and the world moves past it.
     public sealed class CockpitScene
     {
-        public readonly Transform Cabin; public readonly Camera Cam; public City[] Cities = new City[0]; readonly Transform world; readonly Light sun; Material lit; readonly FontGlyphs glyphs = new FontGlyphs();
+        public readonly Transform Cabin; public readonly Camera Cam; public City[] Cities = new City[0]; readonly Transform world; readonly Light sun; Material lit; readonly FontGlyphs glyphs = new FontGlyphs(32), large = new FontGlyphs(56);
         readonly Screen3D pfd, eng, nd, mcp; readonly Transform[] levers = new Transform[2], dials = new Transform[3]; readonly List<Transform> clouds = new List<Transform>(); readonly List<Vector3> cloudAt = new List<Vector3>(); Material cloudMat;
         Mesh far, near; Transform farT, nearT; Material farM, nearM; Texture2D farTex, nearTex, nightTex; float bent = -9; Vector2 look; int frame; GameObject starField; const float Cy = 55000, Earth = 12742000f; public string Problem = "";
 
@@ -72,7 +76,7 @@ namespace ClearanceCockpit
             Box(Cabin, 0, .62f, 1.18f, 6, .55f, .1f, shell); Box(Cabin, 0, -.95f, 1.18f, 6, .9f, .1f, shell); Box(Cabin, 0, -.235f, .94f, 3.4f, .05f, .24f, dark); Box(Cabin, 0, -1.2f, 0, 8, .04f, 5, dark);
             var face = Node(Cabin, new Vector3(0, -.475f, .86f), new Vector3(17.2f, 0, 0)); Box(face, 0, -.15f, .035f, 3, .8f, .04f, panel);
             pfd = Display(face, -.31f, .35f, .35f, 640, trim); eng = Display(face, 0, .2f, .36f, 356, trim); nd = Display(face, .31f, .35f, .35f, 640, trim);
-            var box = Node(Cabin, new Vector3(0, -.196f, .70f), new Vector3(10.3f, 0, 0)); Box(box, 0, 0, 0, .78f, .072f, .05f, trim); mcp = new Screen3D(box, new Vector3(0, 0, -.0265f), .76f, .0668f, 1024, glyphs);
+            var box = Node(Cabin, new Vector3(0, -.196f, .70f), new Vector3(10.3f, 0, 0)); Box(box, 0, 0, 0, .78f, .072f, .05f, trim); mcp = new Screen3D(box, new Vector3(0, 0, -.0265f), .76f, .0668f, 1024, large);
             float[] dx = { -.163f, .082f, .316f }; for (int i = 0; i < 3; i++) { var d = Node(box, new Vector3(dx[i], 0, -.036f), Vector3.zero); dials[i] = d; Part(PrimitiveType.Cylinder, d, Vector3.zero, new Vector3(.044f, .013f, .044f), knob, new Vector3(90, 0, 0)); Box(d, 0, .009f, -.0135f, .003f, .018f, .002f, metal); }
             var ped = Node(Cabin, new Vector3(0, -.86f, .5f), Vector3.zero); Box(ped, 0, 0, 0, .3f, .2f, .5f, trim); for (int i = 0; i < 2; i++) { levers[i] = Node(ped, new Vector3(i == 0 ? -.045f : .045f, .06f, 0), Vector3.zero); Box(levers[i], 0, .07f, 0, .016f, .15f, .016f, metal); Box(levers[i], 0, .15f, 0, .06f, .03f, .035f, knob); }
             // ground
