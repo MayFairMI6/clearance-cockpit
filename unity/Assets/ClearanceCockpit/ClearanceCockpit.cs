@@ -103,7 +103,7 @@ namespace ClearanceCockpit
             if (phase == Phase.Flying && clock - airTime > MaxLag) { phase = Phase.Menu; status = "Run stopped and not saved: the live airspace stopped answering."; }
             if (phase == Phase.Flying) { if (clock >= second) { second++; Second(); } foreach (var c in contacts) trial.Separation(c.X, c.Y, c.Fl); if (clock >= Length) Finish(); }
             foreach (var q in traffic.Values) { var p = new Vector3((float)(q.c.X - own.X), (float)(q.c.Fl * 30.48 - own.H), (float)(q.c.Y - own.Y)); q.go.transform.SetPositionAndRotation(p, Quaternion.Euler(0, Mix(q).hdg, 0)); q.go.transform.localScale = Vector3.one * Mathf.Max(1, p.magnitude / 9000f); }
-            scene.Draw(own, contacts, fixes, sector, range);
+            float strip = Strip * UiScale / Screen.height; scene.Cam.rect = new Rect(0, strip, 1, 1 - strip); scene.Draw(own, contacts, fixes, sector, range);
         }
         void Second()
         {
@@ -137,17 +137,23 @@ namespace ClearanceCockpit
         void Unable() { if (atc != null && trial.Current != null && trial.Current.Mine && atc.Unable()) { trial.Unable(); radio = ""; } }
         void Stick(bool down, int x, int y) { if (down) own.Autopilot = false; if (x != 0) own.StickX = down ? x : 0; if (y != 0) own.StickY = down ? y : 0; }
 
+        // The page is laid out for at least 1180 x 700 and scaled to the window. The strip under the cockpit belongs to the buttons.
+        const float Strip = 66; static float UiScale { get { return Mathf.Min(Screen.width / 1180f, Screen.height / 700f); } }
+        static void Fill(Rect r, float shade, float alpha) { var c = GUI.color; GUI.color = new Color(shade, shade * 1.15f, shade * 1.3f, alpha); GUI.DrawTexture(r, Texture2D.whiteTexture); GUI.color = c; }
+        static void Note(Rect r, string s) { Fill(r, .06f, .8f); GUI.Box(r, s); }
+
         // Keys come through IMGUI events, so this works with either Unity input system.
         void OnGUI()
         {
-            float k = Mathf.Max(1, Screen.height / 800f); GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); float w = Screen.width / k, h = Screen.height / k; foreach (var s in new[] { GUI.skin.label, GUI.skin.button, GUI.skin.box, GUI.skin.toggle, GUI.skin.textField }) s.fontSize = 15; GUI.skin.box.wordWrap = GUI.skin.label.wordWrap = true;
+            float k = UiScale; GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1)); float w = Screen.width / k, h = Screen.height / k; foreach (var s in new[] { GUI.skin.label, GUI.skin.button, GUI.skin.box, GUI.skin.toggle, GUI.skin.textField }) s.fontSize = 15; GUI.skin.box.wordWrap = GUI.skin.label.wordWrap = true;
+            Fill(new Rect(0, h - Strip, w, Strip), .11f, 1);
             if (names && phase == Phase.Flying) Places(k); GUI.Label(new Rect(8, h - 24, w - 16, 24), "<size=11>Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017). Night lights: NASA. Cities: GeoNames.</size>");
             if (scene.Problem != "") GUI.Box(new Rect(w / 2 - 260, 8, 520, 30), scene.Problem); if (phase != Phase.Flying) { Menu(w, h); return; }
             var e = Event.current; if (e.type == EventType.KeyDown || e.type == EventType.KeyUp) { if (Key(e)) e.Use(); return; }
             if (e.type == EventType.MouseDrag) scene.Look(e.delta); if (e.type == EventType.MouseDown && e.clickCount == 2) scene.Look(Vector2.zero);
-            if (radio != "" && clock < radioUntil) GUI.Box(new Rect(w / 2 - 260, 14, 520, 34), "Controller: " + radio);
-            if (trial.Alert != null) { var r = trial.Alert; GUI.Box(new Rect(w / 2 - 260, 58, 520, 46), "Assistant: ATC cleared you to " + r.Kind + " " + r.Heard + ". You have " + trial.Selected(r.Kind) + " set."); if (GUI.Button(new Rect(w / 2 - 95, 108, 190, 30), "Assistant is wrong (R)")) trial.EndAlert("rejected"); }
-            GUILayout.BeginArea(new Rect(8, h - 58, w - 16, 32)); GUILayout.BeginHorizontal(); if (GUILayout.Button("Say again")) Again(); if (atc != null) { if (GUILayout.Button("Unable")) Unable(); if (GUILayout.Button("Request higher")) atc.Request(1); if (GUILayout.Button("Request lower")) atc.Request(-1); }
+            if (radio != "" && clock < radioUntil) Note(new Rect(w / 2 - 260, 14, 520, 34), "Controller: " + radio);
+            if (trial.Alert != null) { var r = trial.Alert; Note(new Rect(w / 2 - 260, 58, 520, 46), "Assistant: ATC cleared you to " + r.Kind + " " + r.Heard + ". You have " + trial.Selected(r.Kind) + " set."); if (GUI.Button(new Rect(w / 2 - 95, 108, 190, 30), "Assistant is wrong (R)")) trial.EndAlert("rejected"); }
+            GUILayout.BeginArea(new Rect(8, h - 60, w - 16, 32)); GUILayout.BeginHorizontal(); if (GUILayout.Button("Say again")) Again(); if (atc != null) { if (GUILayout.Button("Unable")) Unable(); if (GUILayout.Button("Request higher")) atc.Request(1); if (GUILayout.Button("Request lower")) atc.Request(-1); }
             if (GUILayout.Button("Map " + range + " nm")) range = range >= 160 ? 40 : range * 2; if (GUILayout.Button(names ? "Hide place names" : "Place names")) names = !names; if (GUILayout.Button("End run")) { phase = Phase.Menu; status = "Run ended early and not saved."; } GUILayout.FlexibleSpace(); GUILayout.Label("A D heading   W S level   Q E speed   P autopilot   arrows hand fly"); GUILayout.EndHorizontal(); GUILayout.EndArea();
         }
         bool Key(Event e)
@@ -171,7 +177,7 @@ namespace ClearanceCockpit
         }
         void Menu(float w, float h)
         {
-            GUILayout.BeginArea(new Rect(w / 2 - 330, h / 2 - 250, 660, 500), GUI.skin.box);
+            var sheet = new Rect(w / 2 - 330, h / 2 - 270, 660, 480); Fill(sheet, .08f, .93f); GUILayout.BeginArea(sheet, GUI.skin.box);
             if (phase == Phase.Results)
             {
                 GUILayout.Label("<b>" + trial.Rows.Count(r => r.Correct) + " of " + trial.Rows.Count + " calls handled correctly</b>"); scroll = GUILayout.BeginScrollView(scroll);

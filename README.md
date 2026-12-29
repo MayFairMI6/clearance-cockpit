@@ -34,15 +34,16 @@ python -m http.server 8000
 
 Then open http://localhost:8000.
 
-## Run it in Unity (2022.3 or later)
+## Run it in Unity 6
 
-It compiles against Unity 2021.3 libraries and its logic matches the browser version, but **it has not been opened in the Unity editor yet**.
+Tested in Unity 6000.2.2f1 on a Mac. The scripts also compile against Unity 2021.3, but have not been run there.
 
 1. Install BlueBird (Python 3.10 to 3.14): `pip install -r bridge/requirements.txt`
-2. Copy both folders inside `unity/Assets` into your project's `Assets` folder.
-3. In an empty scene, add an empty GameObject and give it the **ClearanceCockpit** component.
-4. In Player settings, set **Allow downloads over HTTP** to *Always allowed*. The bridge is local HTTP.
-5. Run `python bridge/bluebird_bridge.py`, press Play, and choose a run. It resets itself between runs.
+2. In Unity Hub, choose **Add project from disk** and pick the `unity` folder.
+3. Open the scene `Assets/ClearanceCockpit/Cockpit`.
+4. Run `python bridge/bluebird_bridge.py`, press Play, and choose a run. It resets itself between runs.
+
+![The Unity cockpit with the assistant's alert showing](docs/images/unity-cockpit.jpg)
 
 Keys: A D heading, W S level, Q E speed, Space say again, U unable, R assistant is wrong, P autopilot, arrows fly by hand. Results go to `clearance_cockpit.csv` and `clearance_cockpit_trace.csv` in Unity's persistent data folder.
 
