@@ -1,0 +1,6 @@
+using System;using System.IO;using System.Linq;using System.Collections.Generic;using System.Globalization;using ClearanceCockpit;
+class M{static void Main(){var I=CultureInfo.InvariantCulture;CultureInfo.CurrentCulture=I;ReactiveController c=null;string got="";int ok=0,bad=0;Func<string,double> D=s=>double.Parse(s,I);
+foreach(var l in File.ReadLines("tests/parity/cp.txt")){var p=l.Split(' ');if(p[0]=="N"){var r=new List<double[]>();for(int i=5;i<p.Length;i+=2)r.Add(new[]{D(p[i]),D(p[i+1])});c=new ReactiveController("EZY1069",r,D(p[1]),D(p[2]),D(p[3]),D(p[4]));}
+else if(p[0]=="R")c.Request(int.Parse(p[1]));else if(p[0]=="U")c.Unable();
+else if(p[0]=="S"){var L=new List<Contact>();for(int i=12;i<p.Length;i+=7)L.Add(new Contact{Cs=p[i],X=D(p[i+1]),Y=D(p[i+2]),Fl=D(p[i+3]),Vx=D(p[i+4]),Vy=D(p[i+5]),Vfl=D(p[i+6])});var o=c.Step(D(p[1]),new OwnState{X=D(p[3]),Y=D(p[4]),Fl=D(p[5]),Hdg=D(p[6]),Cas=D(p[7]),Mach=D(p[8]),V=D(p[9]),Vfl=D(p[10]),Acc=D(p[11])},L,p[2]=="1");got=o==null?"-":string.Join("|",o.Cs,o.Kind,o.Value.ToString(I),o.Reason,o.Text);}
+else{if(l.Substring(2)==got)ok++;else if(bad++<5)Console.WriteLine("JS "+l+"\nC# "+got);}}Console.WriteLine("controller decisions: same "+ok+", different "+bad);if(bad>0||ok==0)Environment.Exit(1);}}
