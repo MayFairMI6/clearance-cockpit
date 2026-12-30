@@ -6,6 +6,9 @@ One entry per pull request, so each line leads to its code, reasoning and tests.
 
 ### Added
 
+- Heathrow and Gatwick, now the main part of the browser version: approach and landing, take-off queue, and a tower view, each with moving traffic and a tower that spaces it ([#10](https://github.com/MayFairMI6/clearance-cockpit/pull/10))
+- Flaps, wheels, ground roll, landing beam, go-around and rejected take-off, by autopilot or by hand ([#10](https://github.com/MayFairMI6/clearance-cockpit/pull/10))
+- Airport runs have their own results and CSV, separate from the cruise study ([#10](https://github.com/MayFairMI6/clearance-cockpit/pull/10))
 - The `unity` folder is now a complete Unity project with a ready scene, so nothing needs copying or setting up ([#9](https://github.com/MayFairMI6/clearance-cockpit/pull/9))
 
 ### Fixed in the first Unity run
@@ -54,4 +57,7 @@ These came up in testing. They are listed because they show where the logic is d
 - Assistant delays and the mishearing rate are design choices that no pilot study has checked.
 - The browser page itself has no automated test.
 - Unity's flight trace has no `cleared_` columns, unlike the browser's.
-- No wind, weather, take-off or landing.
+- No wind or weather.
+- The airports are not in Unity.
+- Airport spacing, speeds and radio wording are simplified and have not been checked by a controller or pilot.
+- Not every airport building is included, and Heathrow's control tower position is approximate.
