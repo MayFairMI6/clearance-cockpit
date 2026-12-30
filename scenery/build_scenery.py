@@ -23,9 +23,9 @@ def tile(url, z, x, y, tag):
             time.sleep(2 ** n)
         else: raise SystemExit(f"tile {z}/{x}/{y}: {r.status_code}")
     return np.asarray(Image.open(f).convert("RGB"))
-def build(url, z, half, px, tag):
-    g = (np.arange(px) + .5) / px * 2 * half - half
-    lon = (CX + g) / KX + LON0; lat = (CY - g) / KY + LAT0
+def build(url, z, half, px, tag, mid=(CX, CY), ratio=1):          # half: half the width in metres; ratio: height over width
+    g = (np.arange(px) + .5) / px * 2 * half - half; py = round(px * ratio); gy = (np.arange(py) + .5) / px * 2 * half - half * ratio
+    lon = (mid[0] + g) / KX + LON0; lat = (mid[1] - gy) / KY + LAT0
     n = 256 * 2 ** z
     X = (lon + 180) / 360 * n - .5; Y = (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * n - .5
     x0, x1, y0, y1 = int(X[0] // 256), int((X[-1] + 1) // 256), int(Y[0] // 256), int((Y[-1] + 1) // 256)
@@ -35,7 +35,7 @@ def build(url, z, half, px, tag):
         for (x, y), a in zip(jobs, ex.map(lambda q: tile(url, z, q[0], q[1], tag), jobs)): big[(y - y0) * 256:(y - y0 + 1) * 256, (x - x0) * 256:(x - x0 + 1) * 256] = a
     sx, sy = X - x0 * 256, Y - y0 * 256
     step = max(1, round((sx[-1] - sx[0]) / px))          # box filter when the source is finer
-    out = np.zeros((px, px, 3), np.float32)
+    out = np.zeros((py, px, 3), np.float32)
     for dy in range(step):
         for dx in range(step):
             fx, fy = sx + (dx - (step - 1) / 2), sy + (dy - (step - 1) / 2)

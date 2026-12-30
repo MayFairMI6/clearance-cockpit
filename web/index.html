@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Clearance cockpit study</title>
-<meta name="claude:search" content="A flight simulator research prototype. You fly an airliner from a rendered 3D cockpit, set the heading, level and speed that air traffic control clears, and an onboard assistant speaks up early, late or not at all. The view shows real satellite imagery of southern England with London, Brighton and other cities named, by day, sunset or night. The controller is either scripted or reacts to the flying and nearby traffic. A small neural network can fly the aircraft while you supervise. Traffic is recorded from the BluebirdATC airspace simulator. Records response times and errors for each run.">
+<meta name="claude:search" content="A flight simulator research prototype. Land at Heathrow or Gatwick in a line of arrivals, wait your turn in the take-off queue, or watch the traffic from the tower. Runways, taxiways and stands are in their real places. A tower gives clearances and an onboard assistant sometimes mishears them. A second part is a cruise study: you fly an airliner from a rendered 3D cockpit, set the heading, level and speed that air traffic control clears, and an onboard assistant speaks up early, late or not at all. The view shows real satellite imagery of southern England with London, Brighton and other cities named, by day, sunset or night. The controller is either scripted or reacts to the flying and nearby traffic. A small neural network can fly the aircraft while you supervise. Traffic is recorded from the BluebirdATC airspace simulator. Records response times and errors for each run.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&family=B612+Mono:wght@400;700&display=swap">
 <style>
 :root{color-scheme:dark;--panel:#39434c;--deep:#20272d;--line:#5b6872;--ink:#f3f1ea;--dim:#c3cbd0;--sel:#6fe0f2;--asst:#ff9cf0;--go:#f3f1ea}
@@ -31,11 +31,12 @@ button.main{background:var(--go);color:#1a2025;border-color:var(--go);font-weigh
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.row label{display:grid;gap:4px;font-size:14px}
 .row input,.row select{min-height:44px;background:#141a1f;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:16px}#participant{width:110px}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 22px;margin:0 0 16px;padding:0;list-style:none;font-size:15px}.steps b{display:block;color:var(--sel)}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}.picks.three{grid-template-columns:repeat(3,minmax(0,1fr))}.pick{cursor:pointer}.pick input{position:absolute;opacity:0}.pick span{display:block;height:100%;border:1px solid var(--line);border-radius:8px;padding:10px 14px;font-size:14px;line-height:1.4;color:var(--dim)}.pick b{display:block;color:var(--ink);font-size:17px}.pick:hover span{background:#2b343b}.pick input:checked+span{border-color:var(--sel);box-shadow:inset 0 0 0 1px var(--sel);background:#1c3037}.pick input:focus-visible+span{outline:3px solid var(--sel);outline-offset:2px}#card ul{margin:0 0 12px;padding-left:20px}#card ul.steps{padding:0}
 details{margin:14px 0 0;font-size:15px}summary{cursor:pointer;min-height:32px}details .row{margin-top:8px}.row input.num{width:110px}
 .nums{display:flex;flex-wrap:wrap;gap:10px 30px;margin:6px 0 14px}.nums div{font-size:14px;color:var(--dim)}.nums b{display:block;font:700 30px/1.15 B612,sans-serif;color:var(--ink)}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid #46525c;vertical-align:top}th{font-weight:400;color:var(--dim)}td[data-l=Time]{white-space:nowrap}td.no{color:#ffb4a2}td.as{color:var(--asst)}
 .bar{display:grid;grid-template-columns:120px minmax(0,1fr) 120px;gap:10px;align-items:center;font-size:14px;margin:5px 0}.bar i{display:block;height:16px;background:var(--asst);border-radius:2px}
-@media(max-width:860px){#msg{top:auto;bottom:22px}}@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid #46525c}.stack td{border:0;padding:2px 0 2px 8em;position:relative}.stack td::before{content:attr(data-l);position:absolute;left:0;color:var(--dim)}.bar{grid-template-columns:78px minmax(0,1fr) 92px}#asst{top:120px}}
+@media(max-width:1200px){#msg{top:auto;bottom:24px}}@media(max-width:800px){#msg{bottom:58px}}@media(max-width:600px){.picks,.picks.three{grid-template-columns:1fr}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid #46525c}.stack td{border:0;padding:2px 0 2px 8em;position:relative}.stack td::before{content:attr(data-l);position:absolute;left:0;color:var(--dim)}.bar{grid-template-columns:78px minmax(0,1fr) 92px}#asst{top:120px}}
 </style>
 <main id="view">
 <canvas id="gl" aria-label="View from the cockpit. Drag to look around, double-click to centre."></canvas>
@@ -43,7 +44,7 @@ details{margin:14px 0 0;font-size:15px}summary{cursor:pointer;min-height:32px}de
 <div id="radio" role="status" hidden><small>Controller, Springfield sector</small><b id="rtext"></b></div>
 <div id="asst" role="alert" hidden><p><b>Assistant</b> <span id="atext"></span></p><button id="wrong">Assistant is wrong</button></div>
 <p id="msg">Loading the cockpit</p>
-<p id="credit"><a href="https://s2maps.eu">Sentinel-2 cloudless - https://s2maps.eu</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017)</p>
+<p id="credit"><a href="https://s2maps.eu">Sentinel-2 cloudless - https://s2maps.eu</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017) <span id="osm">· Airports © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></span></p>
 <div id="sheet"><section id="card"></section></div>
 </main>
 <style>
@@ -51,7 +52,7 @@ details{margin:14px 0 0;font-size:15px}summary{cursor:pointer;min-height:32px}de
 .knob{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;background:#1b2126;border-radius:8px;padding:5px;text-align:center}
 .knob span{display:block;font-size:13px;color:var(--dim);line-height:1.2}.knob output{display:block;font:700 26px/1.1 "B612 Mono",monospace;color:var(--sel)}
 .knob button{padding:0;height:48px;font-size:24px;line-height:1}
-#acts{display:flex;flex-wrap:wrap;gap:8px}#acts button{flex:1 1 auto;font-size:14px;padding:6px 10px}#acts [aria-pressed=true]{border-color:var(--sel);color:var(--sel)}
+#acts{display:flex;flex-wrap:wrap;gap:8px}#acts button{flex:1 1 auto;font-size:14px;padding:6px 10px}#acts .main{font-size:15px}#acts button:disabled{opacity:.45;cursor:default}#deck.watch{grid-template-columns:1fr}#deck.watch .knob{display:none}#acts [aria-pressed=true]{border-color:var(--sel);color:var(--sel)}
 @media(max-width:1180px){#deck{grid-template-columns:repeat(3,minmax(0,1fr))}#acts{grid-column:1/-1}}
 @media(max-width:520px){.knob{grid-template-columns:1fr 1fr}.knob div{grid-column:1/-1;grid-row:1}#deck{gap:8px}#acts button{font-size:13px;padding:4px 6px}}
 </style>
@@ -59,8 +60,8 @@ details{margin:14px 0 0;font-size:15px}summary{cursor:pointer;min-height:32px}de
 <div class="knob" data-k="heading"><button aria-label="Heading left" data-d="-1">−</button><div><span>Heading</span><output>003</output></div><button aria-label="Heading right" data-d="1">+</button></div>
 <div class="knob" data-k="level"><button aria-label="Level down" data-d="-1">−</button><div><span>Flight level</span><output>290</output></div><button aria-label="Level up" data-d="1">+</button></div>
 <div class="knob" data-k="speed"><button aria-label="Speed down" data-d="-1">−</button><div><span>Speed, kt</span><output>285</output></div><button aria-label="Speed up" data-d="1">+</button></div>
-<div id="acts"><button id="again">Say again</button><button id="unable" hidden>Unable</button><button id="up" hidden>Request higher</button><button id="down" hidden>Request lower</button><button id="ap" aria-pressed="true">Autopilot on</button><button id="neural" aria-pressed="false">AI autopilot</button><button id="range">Map 80 nm</button><button id="names" aria-pressed="true">Place names</button><button id="look">Day</button><button id="outside">Outside view</button><button id="voice" aria-pressed="true">Voice on</button><button id="end">End run</button></div>
+<div id="acts"><button id="beam" hidden aria-pressed="false">Approach</button><button id="lineup" hidden>Line up</button><button id="toga" hidden>Take off</button><button id="round" hidden>Go around</button><button id="nextp" hidden>Next aircraft</button><button id="fast" hidden aria-pressed="false">Fast ×4</button><button id="again">Say again</button><button id="unable" hidden>Unable</button><button id="up" hidden>Request higher</button><button id="down" hidden>Request lower</button><button id="ap" aria-pressed="true">Autopilot on</button><button id="neural" aria-pressed="false">AI autopilot</button><button id="range">Map 80 nm</button><button id="names" aria-pressed="true">Place names</button><button id="look">Day</button><button id="outside">Outside view</button><button id="voice" aria-pressed="true">Voice on</button><button id="end">End run</button></div>
 </section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="flight-core.js"></script><script src="neural-pilot.js"></script><script src="controller.js"></script><script src="traffic.js"></script><script src="cities.js"></script><script src="cockpit.js"></script><script src="study.js"></script>
+<script src="flight-core.js"></script><script src="neural-pilot.js"></script><script src="controller.js"></script><script src="traffic.js"></script><script src="cities.js"></script><script src="airports.js"></script><script src="cockpit.js"></script><script src="airport-core.js"></script><script src="airport-scene.js"></script><script src="study.js"></script>
 </body></html>

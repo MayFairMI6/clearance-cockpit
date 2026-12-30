@@ -4,7 +4,28 @@
 
 **When should a cockpit assistant step in, and do people follow it when it is wrong?**
 
-You fly an airliner from the English Channel toward London while air traffic control gives clearances. An onboard assistant steps in early, late or never, and sometimes it mishears. In a second mode an AI pilot flies and you have to catch its mistakes. Every call and every second of flight is logged.
+Land at Heathrow or Gatwick in a line of arrivals, or wait your turn in the take-off queue, while the tower gives clearances. An onboard assistant repeats what it heard, early, late or never, and sometimes it mishears: "line up and wait" becomes "cleared for take-off". Every call, and what you did about it, is logged.
+
+A second part is a cruise study: you fly from the English Channel toward London, or supervise an AI pilot and catch its mistakes.
+
+![On short final to runway 27L at Heathrow](docs/images/heathrow-final.jpg)
+
+| Number two in the queue at Heathrow | Gatwick from the tower |
+| --- | --- |
+| ![Waiting behind another aircraft](docs/images/heathrow-queue.jpg) | ![Aircraft queueing for runway 26L](docs/images/gatwick-tower.jpg) |
+
+## The two airports
+
+| | Heathrow | Gatwick |
+| --- | --- | --- |
+| Runways | Lands on 27L, departs from 27R | Lands and departs on 26L |
+| What that means for you | The two streams do not wait for each other | Each departure needs a gap between landings, so you get calls like "behind the landing Airbus, line up and wait, behind" |
+
+Each has three scenarios: **approach and landing** (autopilot or by hand), **take-off queue**, and **watch from the tower**. A run can be routine, have a blocked runway (go around, or stop during take-off), or have an assistant that mishears. If you enter Gatwick's runway without clearance, the aircraft about to land has to go around.
+
+Runways, taxiways, holding points, stands and the main terminals are in their real places. Traffic, callsigns and radio calls are made up.
+
+## The cruise study
 
 ![Cockpit over southern England by day, with London and Reading named on the horizon](docs/images/london-day.jpg)
 
@@ -18,7 +39,7 @@ You fly an airliner from the English Channel toward London while air traffic con
 | --- | --- | --- |
 | `web` | The browser version: flight model, controller, cockpit and study | [#1](https://github.com/MayFairMI6/clearance-cockpit/pull/1), [#2](https://github.com/MayFairMI6/clearance-cockpit/pull/2), [#5](https://github.com/MayFairMI6/clearance-cockpit/pull/5) |
 | `autopilot` | Trains, exports and tests the neural autopilot | [#3](https://github.com/MayFairMI6/clearance-cockpit/pull/3) |
-| `scenery` | Rebuilds the ground from open satellite images | [#4](https://github.com/MayFairMI6/clearance-cockpit/pull/4) |
+| `scenery` | Rebuilds the ground from open satellite images, and the airports from OpenStreetMap | [#4](https://github.com/MayFairMI6/clearance-cockpit/pull/4) |
 | `unity/Assets` | The Unity version, in C# | [#6](https://github.com/MayFairMI6/clearance-cockpit/pull/6) |
 | `bridge` | Runs BlueBird live for Unity, and records traffic for the browser | [#1](https://github.com/MayFairMI6/clearance-cockpit/pull/1), [#6](https://github.com/MayFairMI6/clearance-cockpit/pull/6) |
 | `tests` | Logic tests, and a check that C# and JavaScript agree | all |
@@ -58,16 +79,18 @@ A small network (7-12-2, 122 numbers) trained with an evolution strategy to move
 
 ## Tests
 
-`npm test` checks the flight model, study logic, controller and neural autopilot (Node 22, nothing to install). `tests/parity/run.sh` checks that the Unity code flies and decides like the browser code (needs `mono`). `python tests/bridge_test.py` checks that live traffic follows the cockpit's clock.
+`npm test` checks the airports (landings, queues, go-arounds, rejected take-offs, and an hour of traffic with no two aircraft touching), the flight model, study logic, controller and neural autopilot (Node 22, nothing to install). `tests/parity/run.sh` checks that the Unity code flies and decides like the browser code (needs `mono`). `python tests/bridge_test.py` checks that live traffic follows the cockpit's clock.
 
 ## Limits
 
 - The aircraft is a generic medium twin with rounded figures and no wind. It is not for flight training.
-- In the browser, traffic is a recording and does not avoid you.
+- The airports are in the browser version only. Unity still has just the cruise study.
+- Airports run in one direction (westerly) with no wind. Spacing between aircraft is simplified, and no controller or pilot has checked the procedures.
+- In the cruise study, browser traffic is a recording and does not avoid you.
 - Assistant timing is balanced over 18 participants (6 orders × 3 clearance sets).
 - Nobody has taken part in a study yet. One with other people needs ethics (IRB) review first.
 
 
 ## Licences and credits
 
-See [LICENSES.md](LICENSES.md). Imagery: [Sentinel-2 cloudless](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0. Traffic: [BluebirdATC](https://www.projectbluebird.ai/).
+See [LICENSES.md](LICENSES.md). Imagery: [Sentinel-2 cloudless](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0. Airports: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Traffic: [BluebirdATC](https://www.projectbluebird.ai/).

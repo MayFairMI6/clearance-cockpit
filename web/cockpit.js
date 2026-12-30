@@ -25,22 +25,23 @@
   // ground: real satellite imagery on a curved earth. near = 184 km at 45 m, far = 700 km at 230 m, lights = NASA Black Marble
   const blank = new T.DataTexture(new Uint8Array([70, 84, 62]), 1, 1, T.RGBFormat); blank.needsUpdate = true;
   const black = new T.DataTexture(new Uint8Array([0, 0, 0]), 1, 1, T.RGBFormat); black.needsUpdate = true;
-  const gU = Object.assign({ off: { value: new T.Vector2() }, near: { value: blank }, far: { value: blank }, lamps: { value: black }, hasNear: { value: 0 }, alt: { value: 9000 } }, U);
+  const gU = Object.assign({ off: { value: new T.Vector2() }, near: { value: blank }, far: { value: blank }, lamps: { value: black }, hasNear: { value: 0 }, alt: { value: 9000 }, fine: { value: blank }, hasFine: { value: 0 }, fineAt: { value: new T.Vector4(0, 0, 1, 1) } }, U);
   const ground = new T.Mesh(new T.PlaneGeometry(760000, 760000, 180, 180), new T.ShaderMaterial({ uniforms: gU,
-    vertexShader: 'varying vec2 p;varying vec3 v;void main(){vec3 q=position;q.z-=dot(q.xy,q.xy)/12742000.;p=q.xy;vec4 w=modelMatrix*vec4(q,1.);v=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
-    fragmentShader: `precision highp float;varying vec2 p;varying vec3 v;uniform vec2 off;uniform sampler2D near,far,lamps;uniform float hasNear,lit,dark;uniform vec3 sun,haze,glow;
+    vertexShader: 'varying vec2 p;varying vec3 v;void main(){vec3 q=position;q.z-=dot(q.xy,q.xy)/12742000.;p=q.xy;vec4 w=modelMatrix*vec4(q,1.);v=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}',
+    fragmentShader: `precision highp float;varying vec2 p;varying vec3 v;uniform vec2 off;uniform sampler2D near,far,lamps,fine;uniform vec4 fineAt;uniform float hasNear,hasFine,lit,dark;uniform vec3 sun,haze,glow;
       float h(vec2 a){a=fract(a*vec2(.1031,.1030));a+=dot(a,a.yx+33.33);return fract((a.x+a.y)*a.x);}
       float n(vec2 a){vec2 i=floor(a),f=fract(a);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
       void main(){vec2 w=p+off,c=w-vec2(0.,55000.);float d=length(v);vec3 f=texture2D(far,c/700000.+.5).rgb;
         vec2 u=c/184000.+.5;float e=min(min(u.x,1.-u.x),min(u.y,1.-u.y));f=mix(f,texture2D(near,u).rgb,hasNear*smoothstep(0.,.025,e));
+        if(hasFine>0.){vec2 q=(w-fineAt.xy)/fineAt.zw+.5;float k=min(min(q.x,1.-q.x),min(q.y,1.-q.y));f=mix(f,texture2D(fine,q).rgb,smoothstep(0.,.04,k));f*=1.+(.34*(n(w/9.)-.5)*exp(-d/1500.)+.30*(n(w/2.1)-.5)*exp(-d/260.)+.22*(n(w/37.)-.5)*exp(-d/7000.));}
         f*=.93+.14*n(w/260.)*exp(-d/45000.);
         float sea=smoothstep(.03,.10,f.b-f.r)*smoothstep(-.03,.03,f.b-f.g);
         vec3 t=normalize(v),r=reflect(t,vec3(0.,1.,0.));float g=max(dot(r,sun),0.);
         vec3 L=f*lit*mix(vec3(1.),vec3(1.16,.92,.74),clamp(1.-lit,0.,1.)*(1.-dark))+sea*glow*(pow(g,60.)*.30+pow(g,8.)*.07)*(.75+.5*n(w/900.));
         float lum=dot(f,vec3(.4,.4,.2));vec3 q=texture2D(lamps,c/700000.+.5).rgb;q=max(q-.12,0.);
-        float fine=pow(n(w/170.),3.)*2.6+pow(n(w/70.+5.),4.)*2.2*exp(-d/60000.),grain=.10+fine*(.35+1.6*lum);L+=dark*pow(q,vec3(1.6))*vec3(1.15,.86,.55)*grain;
+        float fine=pow(n(w/170.),3.)*2.6+pow(n(w/70.+5.),4.)*2.2*exp(-d/60000.),grain=.10+fine*(.35+1.6*lum);if(hasFine>0.){float k=smoothstep(1500.,16000.,d);grain=mix(.03+pow(n(w/13.),7.)*1.5*(.2+2.*lum)*exp(-d/5000.)*smoothstep(250.,1600.,d),grain,k);}L+=dark*pow(q,vec3(1.6))*vec3(1.15,.86,.55)*grain;
         float a=1.-exp(-d/mix(125000.,210000.,dark));float s=max(dot(t,sun),0.);gl_FragColor=vec4(mix(L,haze+glow*pow(s,6.)*.13,a),1.);}` }));
-  ground.rotation.x = -Math.PI / 2; ground.frustumCulled = false; world.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.frustumCulled = false; ground.renderOrder = -5; world.add(ground);
   const load = { done: 0, note: 'Loading satellite scenery' };
   async function picture(file, key, then) {
     try {
@@ -73,7 +74,7 @@
     const lamp = new T.Sprite(new T.SpriteMaterial({ map: spark, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); lamp.position.set(0, -2.2, 0); lamp.scale.set(26, 26, 1); g.add(lamp); g.userData.lamp = lamp;
     const t = new T.Mesh(new T.PlaneGeometry(26, 9000), new T.MeshBasicMaterial({ map: trailTex, transparent: true, depthWrite: false, side: T.DoubleSide })); t.rotation.x = -Math.PI / 2; t.position.z = 4520; t.rotation.z = Math.PI; t.scale.y = -1; g.add(t); g.userData.trail = t; return g; }
   const jets = new Map(), mine = jet(); mine.visible = false; mine.userData.trail.position.z += 40; mine.userData.trail.scale.x = .32; mine.userData.trail.material.opacity = .38; world.add(mine);
-  let look = 'day', outside = false, orbit = [.55, .22];
+  let look = 'day', outside = false, tower = false, field = null, orbit = [.55, .22], pan = [0, 0], base = 48;
 
   // cockpit interior
   const std = (c, r = .8) => new T.MeshStandardMaterial({ color: c, roughness: r, metalness: .1 });
@@ -116,6 +117,12 @@
   const W = '#f4f4f0', C = '#6fe0f2', GR = '#7dee8c', MG = '#ff86ee', Y = '#ffd84f';
   const h3 = h => String(Math.round((h % 360 + 360) % 360) || 360).padStart(3, '0');
 
+  // radio height, and how far off the landing beam you are: left and right below the horizon, up and down beside it
+  function beam(g, o, cx, cy) {
+    if (o.ra < 760) { box(g, cx - 42, cy + 112, 84, 34, '#0b0f12cc'); txt(g, Math.round(o.ra / FT / (o.ra > 30 ? 10 : 1)) * (o.ra > 30 ? 10 : 1), cx, cy + 130, 30, o.ra < 61 ? Y : GR, 'center', 700); }
+    if (!o.rwy || o.vert === 'TAXI' || o.vert === 'TOGA' || o.vert === 'STOP') return; const d = o.dev, dot = (x, y) => { g.strokeStyle = W; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 5, 0, 7); g.stroke(); }, dia = (x, y) => { g.fillStyle = MG; g.beginPath(); g.moveTo(x, y - 12); g.lineTo(x + 9, y); g.lineTo(x, y + 12); g.lineTo(x - 9, y); g.fill(); };
+    for (const i of [-2, -1, 1, 2]) { dot(cx + i * 55, cy + 176); dot(cx + 152, cy + i * 48); } line(g, Y, 3, [cx, cy + 166], [cx, cy + 186]); line(g, Y, 3, [cx + 142, cy], [cx + 162, cy]);
+    dia(cx + clamp(-d.loc / .8 * 55, -120, 120), cy + 176); if (d.dme > .05) dia(cx + 152, cy + clamp(d.gs / .35 * 48, -105, 105)); box(g, 150, cy + 186, 100, 26, '#0b0f12'); box(g, 402, cy + 186, 68, 26, '#0b0f12'); txt(g, d.dme.toFixed(1) + ' nm', 200, cy + 200, 21, MG); txt(g, o.rwy.name, 430, cy + 200, 21, MG); }
   function drawPFD(o) {
     const g = pfd.g; box(g, 0, 0, 640, 640, '#0b0f12');
     const cx = 310, cy = 318, pd = 9.5, pitch = o.gamma / R + o.alpha / R;
@@ -130,14 +137,15 @@
     const tape = (x, w, val, step, big, scale, fmt, right) => { g.save(); g.beginPath(); g.rect(x, 90, w, 440); g.clip(); box(g, x, 90, w, 440, '#3a444c'); const a = Math.floor((val - 230 / scale) / step) * step;
       for (let v = a; v < val + 230 / scale; v += step) { if (v < 0) continue; const yy = cy - (v - val) * scale, b = Math.round(v / step) % big === 0; line(g, W, 2, right ? [x, yy] : [x + w, yy], right ? [x + (b ? 14 : 8), yy] : [x + w - (b ? 14 : 8), yy]); if (b) txt(g, fmt(v), right ? x + 20 : x + w - 20, yy, 25, W, right ? 'left' : 'right'); } g.restore(); };
     const cas = o.cas, fl = o.fl;
-    tape(20, 105, cas, 10, 2, 4.2, v => v); tape(495, 100, fl, 1, 5, 17, v => Math.round(v), true);
-    const by = clamp(cy - (o.sel.speed - cas) * 4.2, 90, 530), ay = clamp(cy - (o.sel.level - fl) * 17, 90, 530);
+    tape(20, 105, cas, 10, 2, 4.2, v => v); o.low ? tape(495, 100, fl, 1, 5, 17, v => Math.round(v) * 100, true) : tape(495, 100, fl, 1, 5, 17, v => Math.round(v), true);
+    const by = clamp(cy - (o.sel.speed - cas) * 4.2, 90, 530), ay = clamp(cy - (o.sel.level - fl) * 17, 112, 530);
     g.fillStyle = C; g.beginPath(); g.moveTo(125, by); g.lineTo(145, by - 13); g.lineTo(145, by + 13); g.fill(); line(g, C, 5, [482, ay - 20], [495, ay - 20], [495, ay - 7], [486, ay], [495, ay + 7], [495, ay + 20], [482, ay + 20]);
     box(g, 14, cy - 25, 104, 50, '#000'); g.strokeStyle = W; g.lineWidth = 2; g.strokeRect(14, cy - 25, 104, 50); txt(g, Math.round(cas), 66, cy + 2, 37, GR, 'center', 700);
-    box(g, 508, cy - 25, 100, 50, '#000'); g.strokeRect(508, cy - 25, 100, 50); txt(g, String(Math.round(fl)).padStart(3, '0'), 558, cy + 2, 37, GR, 'center', 700);
+    box(g, 508, cy - 25, 100, 50, '#000'); g.strokeRect(508, cy - 25, 100, 50); txt(g, o.low ? Math.round(o.h / FT / 10) * 10 : String(Math.round(fl)).padStart(3, '0'), 558, cy + 2, o.low ? 33 : 37, GR, 'center', 700);
+    if (o.low) beam(g, o, cx, cy);
     line(g, '#6b7780', 3, [620, 130], [620, 490]); line(g, GR, 7, [620, cy], [620, cy - clamp(o.vs / .00508 / 14, -175, 175)]);
     txt(g, o.sel.speed, 70, 62, 33, C, 'center', 700); txt(g, o.sel.level <= 60 ? o.sel.level * 100 + ' ft' : 'FL' + o.sel.level, 548, 62, 33, C, 'center', 700);
-    txt(g, o.ap ? (o.neural ? 'AI AUTOPILOT' : 'AP') : 'HAND FLYING', 310, 34, 27, o.ap ? GR : Y, 'center', 700); txt(g, o.stall ? 'STALL' : o.ap ? (Math.abs(o.sel.level - fl) > 1 ? (o.sel.level > fl ? 'CLIMB' : 'DESCENT') : 'LEVEL') + '  HDG' : '', 310, 67, 23, o.stall ? '#ff7a66' : W);
+    txt(g, o.ap ? (o.neural ? 'AI AUTOPILOT' : 'AP') : 'HAND FLYING', 310, 34, 27, o.ap ? GR : Y, 'center', 700); txt(g, o.stall ? 'STALL' : o.low ? ({ GS: 'GLIDE', FLARE: 'FLARE', TOGA: 'TAKE-OFF THRUST', ROLL: 'ROLLOUT', TAXI: 'TAXI', STOP: 'STOP' }[o.vert] || 'ALT') + (o.lat === 'LOC' ? '  BEAM' : o.ground ? '' : '  HDG') + (o.armed && o.vert === 'ALT' ? '  GLIDE ARMED' : '') : o.ap ? (Math.abs(o.sel.level - fl) > 1 ? (o.sel.level > fl ? 'CLIMB' : 'DESCENT') : 'LEVEL') + '  HDG' : '', 310, 67, 23, o.stall ? '#ff7a66' : W);
     // heading strip
     g.save(); g.beginPath(); g.rect(145, 556, 330, 66); g.clip(); box(g, 145, 556, 330, 66, '#3a444c'); const hd = o.heading;
     for (let a = Math.floor(hd / 5) * 5 - 30; a <= hd + 35; a += 5) { const x = cx + (a - hd) * 6; line(g, W, 2, [x, 556], [x, a % 10 ? 565 : 571]); if (a % 10 === 0) txt(g, h3(a).slice(0, 2), x, 592, 23, W); }
@@ -150,8 +158,10 @@
     g.save(); g.beginPath(); g.rect(0, 84, 640, 556); g.clip();
     for (const poly of D.sector) { g.fillStyle = '#16303c'; g.strokeStyle = '#7fa6b8'; g.lineWidth = 2; g.beginPath(); poly.forEach((p, i) => { const q = at(p[0], p[1]); i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath(); g.fill(); g.stroke(); }
     g.strokeStyle = '#8b979f'; g.lineWidth = 2; g.setLineDash([9, 9]); g.beginPath(); g.arc(cx, cy, rad / 2, Math.PI, 0); g.stroke(); g.setLineDash([]); txt(g, range / 2, cx - rad / 2 - 4, cy - 14, 20, W);
+    if (D.runways) { const near = range <= 5; if (near) { g.strokeStyle = '#6f7c86'; g.lineWidth = Math.max(1.5, 23 * k); g.lineJoin = 'round'; for (const t of D.taxi) { g.beginPath(); t.p.forEach((p, i) => { const q = at(p[0], p[1]); i ? g.lineTo(...q) : g.moveTo(...q); }); g.stroke(); } }
+      for (const r of D.runways) { const a = at(...r.a), b = at(...r.b); line(g, W, Math.max(4, r.width * k), a, b); if (near) line(g, '#22282d', Math.max(2, r.width * k - 3), a, b); if (r.land && !near) { g.setLineDash([10, 8]); line(g, MG, 2, a, at(...r.far)); g.setLineDash([]); } txt(g, r.name, ...at(...r.tag), 19, W); } }
     for (const [n, p] of Object.entries(D.fixes)) { const q = at(p[0], p[1]); if (q[0] < 0 || q[0] > 640 || q[1] < 90 || q[1] > 630) continue; line(g, '#a9d5a5', 2, [q[0], q[1] - 7], [q[0] + 7, q[1] + 5], [q[0] - 7, q[1] + 5], [q[0], q[1] - 7]); txt(g, n, q[0] + 11, q[1] + 11, 17, '#a9d5a5', 'left'); }
-    for (const a of list) { const q = at(a.x, a.y); if (q[0] < 0 || q[0] > 640 || q[1] < 90 || q[1] > 630) continue; const d = Math.round(a.h / FT / 100 - o.fl); g.save(); g.translate(...q); g.rotate(Math.PI / 4); g.strokeStyle = g.fillStyle = Math.abs(d) < 10 ? Y : W; g.lineWidth = 3; Math.abs(d) < 10 ? g.fillRect(-7, -7, 14, 14) : g.strokeRect(-7, -7, 14, 14); g.restore(); txt(g, a.cs, q[0] + 15, q[1] - 10, 18, W, 'left'); txt(g, (d >= 0 ? '+' : '−') + String(Math.abs(d)).padStart(2, '0'), q[0] + 15, q[1] + 10, 18, W, 'left'); }
+    for (const a of list) { const q = at(a.x, a.y); if (q[0] < 0 || q[0] > 640 || q[1] < 90 || q[1] > 630) continue; const d = Math.round(a.h / FT / 100 - o.fl); if (o.low && a.h < o.elev + 5) { if (range > 5) continue; g.fillStyle = Y; g.beginPath(); g.arc(q[0], q[1], Math.max(4, 14 * k), 0, 7); g.fill(); continue; } g.save(); g.translate(...q); g.rotate(Math.PI / 4); g.strokeStyle = g.fillStyle = Math.abs(d) < 10 ? Y : W; g.lineWidth = 3; Math.abs(d) < 10 ? g.fillRect(-7, -7, 14, 14) : g.strokeRect(-7, -7, 14, 14); g.restore(); txt(g, a.cs, q[0] + 15, q[1] - 10, 18, W, 'left'); txt(g, (d >= 0 ? '+' : '−') + String(Math.abs(d)).padStart(2, '0'), q[0] + 15, q[1] + 10, 18, W, 'left'); }
     g.restore();
     g.save(); g.translate(cx, cy); g.strokeStyle = W; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, rad, -Math.PI * .76, -Math.PI * .24); g.stroke();
     for (let a = -45; a <= 45; a++) { const h = Math.round(o.heading) + a; if (h % 5) continue; const t = (h - o.heading) * R, s = Math.sin(t), c = -Math.cos(t); line(g, W, 2, [s * rad, c * rad], [s * (rad - (h % 10 ? 8 : 15)), c * (rad - (h % 10 ? 8 : 15))]); if (h % 30 === 0) txt(g, h3(h).slice(0, 2), s * (rad - 32), c * (rad - 32), 23, W); }
@@ -175,36 +185,40 @@
   // place names: real positions, shown only where a window lets you see them
   const box0 = document.getElementById('places'), pool = [], tv = new T.Vector3(), tq = new T.Quaternion();
   const seenThrough = (x, y) => y > -.205 && y < .27 && ((x > .035 && x < .70) || (x < -.035 && x > -.70) || (x > .93 && x < 1.45 && y < .14) || (x < -.93 && x > -1.45 && y < .14));
-  function places(o, on) {
-    const w = cv.clientWidth, h = cv.clientHeight, used = []; let n = 0; if (on) for (const c of CITIES) {
-      const x = c.x - o.x, y = c.y - o.y, d = Math.hypot(x, y); if (d > (c.p > 5e6 ? 210000 : c.p > 2e5 ? 130000 : 85000) || (outside && d < 3000)) continue;
-      tv.set(x, -o.h - d * d / 12742000 + 150, -y); if (!outside) { const q = tv.clone().applyQuaternion(tq.copy(qa).invert()); if (q.z > -1 || !seenThrough(q.x / -q.z, q.y / -q.z)) continue; }
+  function places(o, on, inside, list) {
+    const w = cv.clientWidth, h = cv.clientHeight, used = []; let n = 0; const all = field && !inside ? list.filter(a => a.ph !== 'stand').map(a => ({ n: a.cs, x: a.x, y: a.y, h: a.h + 14, air: 1 })).concat(tower ? [] : CITIES) : CITIES; if (on) for (const c of all) {
+      const x = c.x - o.x, y = c.y - o.y, d = Math.hypot(x, y); if (c.air ? d > 14000 : d > (field ? c.p > 5e6 ? 60000 : 24000 : c.p > 5e6 ? 210000 : c.p > 2e5 ? 130000 : 85000) || (outside && d < 3000)) continue;
+      tv.set(x, (c.air ? c.h : 150) - o.h - d * d / 12742000, -y); if (inside) { const q = tv.clone().applyQuaternion(tq.copy(qa).invert()); if (q.z > -1 || !seenThrough(q.x / -q.z + eye.position.x / 1.18, q.y / -q.z)) continue; }
       tv.project(cam); if (tv.z > 1 || Math.abs(tv.x) > .97 || Math.abs(tv.y) > .97) continue;
       const sx = (tv.x + 1) / 2 * w, sy = (1 - tv.y) / 2 * h, wd = c.n.length * 7.4 + 14; if (used.some(u => Math.abs(u[0] - sx) < (u[2] + wd) / 2 && Math.abs(u[1] - sy) < 34) || n >= 14 || sx + wd > w) continue; used.push([sx, sy, wd]);
-      const e = pool[n] || (pool[n] = box0.appendChild(document.createElement('span'))); if (e.textContent !== c.n) e.textContent = c.n; e.className = c.a ? 'air' : c.p > 5e6 ? 'big' : ''; e.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`; e.hidden = false; n++; }
+      const e = pool[n] || (pool[n] = box0.appendChild(document.createElement('span'))); if (e.textContent !== c.n) e.textContent = c.n; e.className = c.a || c.air ? 'air' : c.p > 5e6 ? 'big' : ''; e.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`; e.hidden = false; n++; }
     for (; n < pool.length; n++) pool[n].hidden = true;
   }
   let yaw = 0, pit0 = 0, drag = null;
   cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; try { cv.setPointerCapture(e.pointerId); } catch (_) {} });
-  cv.addEventListener('pointermove', e => { if (!drag) return; if (outside) { orbit = [orbit[0] - (e.clientX - drag[0]) * .006, clamp(orbit[1] + (e.clientY - drag[1]) * .004, -.25, 1.35)]; drag = [e.clientX, e.clientY]; return; } yaw = clamp(yaw + (e.clientX - drag[0]) * .003, -1.1, 1.1); pit0 = clamp(pit0 + (e.clientY - drag[1]) * .003, -.6, .5); drag = [e.clientX, e.clientY]; });
-  cv.addEventListener('pointerup', () => drag = null); cv.addEventListener('pointercancel', () => drag = null); cv.addEventListener('dblclick', () => { yaw = pit0 = 0; });
-  function size() { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; gl.setSize(w, h, false); const a = w / h, f = clamp(2 * Math.atan(Math.tan(36 * R) / a) / R, 52, 84); for (const c of [cam, eye]) { c.aspect = a; c.fov = f; c.updateProjectionMatrix(); } }
+  cv.addEventListener('pointermove', e => { if (!drag) return; if (tower) { const k = cam.fov / 48 * .003; pan = [clamp(pan[0] + (e.clientX - drag[0]) * k, -1.6, 1.6), clamp(pan[1] + (e.clientY - drag[1]) * k, -.7, .7)]; drag = [e.clientX, e.clientY]; return; } if (outside) { orbit = [orbit[0] - (e.clientX - drag[0]) * .006, clamp(orbit[1] + (e.clientY - drag[1]) * .004, -.25, 1.35)]; drag = [e.clientX, e.clientY]; return; } yaw = clamp(yaw + (e.clientX - drag[0]) * .003, -1.1, 1.1); pit0 = clamp(pit0 + (e.clientY - drag[1]) * .003, -.6, .5); drag = [e.clientX, e.clientY]; });
+  cv.addEventListener('pointerup', () => drag = null); cv.addEventListener('pointercancel', () => drag = null); cv.addEventListener('dblclick', () => { yaw = pit0 = 0; pan = [0, 0]; });
+  function size() { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; gl.setSize(w, h, false); const a = w / h, f = clamp(2 * Math.atan(Math.tan(36 * R) / a) / R, 52, 84); base = f; for (const c of [cam, eye]) { c.aspect = a; c.fov = f; c.updateProjectionMatrix(); } }
   const sizer = new ResizeObserver(size); sizer.observe(cv); size();
   let frame = 0;
   const qa = new T.Quaternion(), qh = new T.Quaternion(), eul = new T.Euler();
   setLook('day');
-  window.Cockpit = { h3, load, setLook, setOutside(v) { outside = v; }, draw(o, list, D, range, force, names) {
+  const lens = f => { if (Math.abs(cam.fov - f) > .01) { cam.fov = f; cam.updateProjectionMatrix(); } }, aimAt = new T.Vector3();
+  window.Cockpit = { h3, load, setLook, setOutside(v) { outside = v; }, setTower(v) { tower = v; pan = [0, 0]; }, parts: { T, world, U, gU, gl, cam, spark, picture, get look() { return look; } },
+    setField(f) { field = f; cam.near = f ? 1.5 : 20; cam.updateProjectionMatrix(); mine.visible = false; for (const [k, j] of jets) { world.remove(j); jets.delete(k); } }, draw(o, list, D, range, force, names) {
     frame++;
     if (force || frame % 3 === 0) drawPFD(o); if (force || frame % 6 === 1) drawND(o, list, D, range); if (force || frame % 12 === 2) drawEng(o); if (force || frame % 6 === 4) drawMCP(o);
     lev.forEach(l => l.rotation.x = .55 - o.power * 1.0);
     const dip = -Math.max(14.5, eye.fov * .275) * R; qh.setFromEuler(eul.set(dip + pit0, yaw, 0, 'YXZ'));
-    eye.quaternion.copy(qh); qa.setFromEuler(eul.set(o.gamma + o.alpha, -o.psi, -o.phi, 'YXZ')); cam.quaternion.copy(qa).multiply(qh); cam.position.set(0, 0, 0);
-    mine.visible = outside; if (outside) { mine.quaternion.copy(qa); const a = orbit[0] - o.psi, r = 92; cam.position.set(Math.sin(a) * Math.cos(orbit[1]) * r, Math.sin(orbit[1]) * r, Math.cos(a) * Math.cos(orbit[1]) * r); cam.lookAt(0, 0, 0); mine.userData.lamp.visible = look !== 'day'; mine.userData.trail.visible = o.h > 8200 && look !== 'night'; }
+    face.position.x = mcp.position.x = ped.position.x = eye.position.x = field ? -.4 : 0; eye.quaternion.copy(qh); qa.setFromEuler(eul.set(o.gamma + o.alpha, -o.psi, -o.phi, 'YXZ')); cam.quaternion.copy(qa).multiply(qh); cam.position.set(0, 0, 0);
+    const pitView = !outside && !tower, O = tower ? { x: field.ap.tower[0], y: field.ap.tower[1], h: field.elev + field.ap.tower[2] + 6 } : field ? { x: o.x, y: o.y, h: o.h + 4.4 } : o; if (!tower) lens(base);
+    if (tower && field.focus) { const f = field.focus, x = f.x - O.x, y = f.y - O.y, h = f.h + 3 - O.h, d = Math.hypot(x, y, h); cam.lookAt(aimAt.set(x, h - (x * x + y * y) / 12742000, -y)); lens(clamp(2 * Math.atan((f.wide ? 110 : 75) / d / Math.min(1.2, cam.aspect)) / R, 3.5, 50)); cam.quaternion.multiply(tq.setFromEuler(eul.set(pan[1], pan[0], 0, 'YXZ'))); }
+    mine.visible = outside && !field; if (outside) { mine.quaternion.copy(qa); const a = orbit[0] - o.psi, r = 92; cam.position.set(Math.sin(a) * Math.cos(orbit[1]) * r, Math.sin(orbit[1]) * r, Math.cos(a) * Math.cos(orbit[1]) * r); cam.lookAt(0, 0, 0); mine.userData.lamp.visible = look !== 'day'; mine.userData.trail.visible = o.h > 8200 && look !== 'night'; }
     sky.position.copy(cam.position); stars.position.copy(cam.position);
-    ground.position.y = -o.h; gU.off.value.set(o.x, o.y);
-    for (const c of clouds) { const u = c.userData, w = 160000, m = v => ((v % w) + w) % w - w / 2, x = m(u.x - o.x), y = m(u.y - o.y); c.position.set(x, u.h - o.h - (x * x + y * y) / 12742000, -y); c.material.opacity = (look === 'night' ? .35 : .92) * clamp((78000 - Math.hypot(x, y)) / 26000, 0, 1); }
-    const seen = new Set(); for (const a of list) { let j = jets.get(a.cs); if (!j) { j = jet(); jets.set(a.cs, j); world.add(j); } seen.add(a.cs); const x = a.x - o.x, y = a.y - o.y, h = a.h - o.h, d = Math.hypot(x, y, h); j.visible = d < 140000; j.position.set(x, h, -y); j.rotation.y = -a.hdg * R; j.scale.setScalar(Math.max(1, d / 9000)); j.userData.trail.visible = a.h > 8200 && look !== 'night'; j.userData.lamp.visible = look !== 'day'; j.userData.trail.scale.y = -1 / Math.max(1, d / 9000); }
+    ground.position.y = (field ? field.elev : 0) - O.h; gU.off.value.set(O.x, O.y);
+    for (const c of clouds) { const u = c.userData, w = 160000, m = v => ((v % w) + w) % w - w / 2, x = m(u.x - O.x), y = m(u.y - O.y); c.position.set(x, u.h - O.h - (x * x + y * y) / 12742000, -y); c.material.opacity = (look === 'night' ? .35 : .92) * clamp((78000 - Math.hypot(x, y)) / 26000, 0, 1); }
+    if (field) field.draw(O, pitView); const seen = new Set(); if (!field) for (const a of list) { let j = jets.get(a.cs); if (!j) { j = jet(); jets.set(a.cs, j); world.add(j); } seen.add(a.cs); const x = a.x - o.x, y = a.y - o.y, h = a.h - o.h, d = Math.hypot(x, y, h); j.visible = d < 140000; j.position.set(x, h, -y); j.rotation.y = -a.hdg * R; j.scale.setScalar(Math.max(1, d / 9000)); j.userData.trail.visible = a.h > 8200 && look !== 'night'; j.userData.lamp.visible = look !== 'day'; j.userData.trail.scale.y = -1 / Math.max(1, d / 9000); }
     for (const [k, j] of jets) if (!seen.has(k)) { world.remove(j); jets.delete(k); }
-    gl.clear(); gl.render(world, cam); if (!outside) { gl.clearDepth(); gl.render(pit, eye); } places(o, names);
+    gl.clear(); gl.render(world, cam); if (pitView) { gl.clearDepth(); gl.render(pit, eye); } places(O, names, pitView, list);
   } };
 })();
