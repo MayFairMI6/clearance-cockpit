@@ -11,6 +11,10 @@ One entry per pull request, so each line leads to its code, reasoning and tests.
 - Airport runs have their own results and CSV, separate from the cruise study ([#10](https://github.com/MayFairMI6/clearance-cockpit/pull/10))
 - The `unity` folder is now a complete Unity project with a ready scene, so nothing needs copying or setting up ([#9](https://github.com/MayFairMI6/clearance-cockpit/pull/9))
 
+### Fixed in the airports
+
+- After watching from the tower, the autopilot button stayed hidden in the cruise study ([#11](https://github.com/MayFairMI6/clearance-cockpit/pull/11))
+
 ### Fixed in the first Unity run
 
 - The start menu was cut off in small windows, and the buttons covered the bottom of the displays ([#9](https://github.com/MayFairMI6/clearance-cockpit/pull/9))
