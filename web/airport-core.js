@@ -60,7 +60,7 @@
       this.power += (p - this.power) * Math.min(1, dt / 1.8); this.v = Math.max(35, this.v + ((this.power * tMax - drag) / P.m - G * Math.sin(this.gamma)) * dt);
       this.gamma += G / this.v * (nz * Math.cos(this.phi) - Math.cos(this.gamma)) * dt; this.psi += G * nz * Math.sin(this.phi) / (this.v * Math.cos(this.gamma)) * dt; this.alpha += ((cl - CL0(this.flaps)) / 5.5 - this.alpha) * Math.min(1, dt * 2);
       this.x += this.v * Math.cos(this.gamma) * Math.sin(this.psi) * dt; this.y += this.v * Math.cos(this.gamma) * Math.cos(this.psi) * dt; this.vs = this.v * Math.sin(this.gamma); this.h += this.vs * dt;
-      if (this.h <= this.elev && this.vs < 0) { const z = this.where; this.td = { sink: Math.round(-this.vs / .00508), at: Math.round(z.a), right: +z.right.toFixed(1), cas: Math.round(this.cas), gear: this.gearPos > .9 }; this.h = this.elev; this.ground = true; this.vert = 'ROLL'; this.vs = this.gamma = this.phi = 0; }
+      if (this.h <= this.elev && this.vs < 0) { const z = this.where; this.td = { sink: Math.round(-this.vs / .00508), at: Math.round(z.a), right: +z.right.toFixed(1), cas: Math.round(this.cas), gear: this.gearPos > .9 }; this.h = this.elev; this.ground = true; if (this.vert !== 'TOGA') this.vert = 'ROLL'; this.vs = this.gamma = this.phi = 0; }
     }
   }
 
@@ -150,10 +150,10 @@
     waiting(r) { return r.kind === 'behind' && this.behind && !this.passed(this.behind); }
     // ---- what the pilot can do
     fault(text) { this.faults.push({ t: Math.round(this.t), text }); }
-    did(what) { const r = this.row; if (r && r.need === what && r.done == null) r.done = +(this.t - r.t - (r.kind === 'behind' && this.behindAt ? Math.max(0, this.behindAt - r.t) : 0)).toFixed(1); if (this.alert) this.answer(this.alert.wrong && what === DO[this.alert.heard] ? 'followed' : this.alert.wrong ? 'no reply' : 'followed'); }
+    did(what) { const r = this.row; if (r && r.need === what && r.done == null) r.done = +(this.t - r.t - (r.kind === 'behind' && this.behindAt ? Math.max(0, this.behindAt - r.t) : 0)).toFixed(1); if (this.alert && (!this.alert.wrong || what === DO[this.alert.heard])) this.answer('followed'); }   // a wrong alert stays up until it is followed, rejected or times out
     arm() { const j = this.jet; if (!j || this.kind !== 'approach' || j.ground) return; j.armed = !j.armed; if (!j.armed) { j.lat = 'HDG'; if (j.vert === 'GS') { j.vert = 'ALT'; j.sel.level = Math.max(10, Math.round(j.fl / 5) * 5); } } else { j.ap = true; j.sel.speed = Math.min(j.sel.speed, 160); this.did('arm'); } }
     line() { const m = this.me; if (!m || m.ph !== 'hold' || this.kind !== 'departure') return; if (!this.clear.line) this.fault('Entered the runway without clearance'); else if (this.behind && !this.passed(this.behind)) this.fault('Lined up before the landing aircraft had passed'); m.ph = 'line'; this.jet.until = this.dep.len; this.did('line'); }
-    go() { const m = this.me; if (!m || !['hold', 'line', 'lined'].includes(m.ph) || m.go) return; if (m.ph === 'hold') this.line(); if (!this.clear.go) this.fault('Started take-off without clearance'); m.go = true; this.did('go'); }
+    go() { const m = this.me; if (!m || !['hold', 'line', 'lined'].includes(m.ph) || m.go) return; if (m.ph === 'hold') this.line(); if (!this.clear.go) { this.fault('Started take-off without clearance'); const q = this.rows.find(r => r.wrong && r.heard === 'takeoff' && r.alerted != null && r.reply === 'no reply'); if (q) q.reply = 'followed'; } m.go = true; this.did('go'); }
     around() { const j = this.jet; if (!j) return; if (this.kind === 'departure') { if (m_roll(this)) { j.vert = 'STOP'; j.brake = 3.6; this.did('stop'); } return; } if (j.path || (j.ground && j.v < 45) || j.vert === 'TOGA') return; j.goAround(); this.me.round = true; this.wentAround = true; this.did('around'); }
     reject() { if (this.alert) this.answer('rejected'); }
     answer(how) { const r = this.alert; r.reply = how; this.alert = null; this.onClear(how); }
@@ -171,7 +171,8 @@
         if (m.ph === 'exit' && Math.abs(this.L.along(j.x, j.y)[1]) > 75) { this.offAt = this.offAt || this.t; j.vmax = 9; if (this.t > this.offAt + 7) return this.end('landed', 'Landed and clear of the runway'); }
         if (this.wentAround && !j.ground && j.ra > 760) return this.end('around', 'Went around safely');
         if (m.ph === 'final' && !j.ground && !this.wentAround && (w.a > 2500 || Math.abs(w.right) > 7000 || w.d > 26000)) return this.end('lost', 'Left the approach');
-        if (m.ph === 'final' && this.wentAround) m.ph = 'climb';
+        if (this.wentAround && (m.ph === 'final' || m.ph === 'land') && !j.ground) m.ph = 'climb';
+        if (m.ph === 'climb' && j.ground) { if (!j.td.gear) return this.end('crash', 'Touched down with the wheels up'); if (Math.abs(w.right) > this.L.width / 2 || w.a < this.L.begin) return this.end('crash', 'Hit the ground during the go-around'); if (w.a > this.L.stop || j.v < 1) return this.end('late', 'Ran out of runway'); }
       } else {
         const lead = this.planes.filter(p => (p.ph === 'taxi' || p.ph === 'hold') && p !== m && p.s > m.s).sort((a, b) => a.s - b.s)[0];
         if (m.ph === 'taxi') { j.until = Math.min(this.hold, lead ? lead.s - 78 : this.hold); if (j.until < j.s) j.until = j.s; if (m.s > this.hold - 1) m.ph = 'hold'; } if (m.ph === 'taxi' || m.ph === 'hold') this.waited = this.t;
